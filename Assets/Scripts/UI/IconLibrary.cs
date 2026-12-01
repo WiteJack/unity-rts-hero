@@ -13,6 +13,7 @@ using UnityEngine;
 public static class IconLibrary
 {
     private const string SharedFolder = "Icons/"; // общая папка (fallback) внутри Assets/Resources
+    private const string EquipFolder = "item/Normal/"; // иконки снаряжения (Обновление 43, папка владельца)
 
     private static readonly Dictionary<string, Sprite> _cache = new Dictionary<string, Sprite>();
 
@@ -48,5 +49,16 @@ public static class IconLibrary
             new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
         _cache[key] = sprite;
         return sprite;
+    }
+
+    /// <summary>
+    /// ОБНОВЛЕНИЕ 43: иконка снаряжения по id предмета —
+    /// Assets/Resources/item/Normal/item_&lt;id&gt;_256.png (запасной размер _64).
+    /// Иконки сгенерированы скриптом по описаниям EquipmentDatabase,
+    /// фон по тиру: 1 прозрачно-белый, 2 зелёный, 3 синеватый, 4 золотой. Инспектор не нужен.
+    /// </summary>
+    public static Sprite GetEquipmentIcon(int itemId)
+    {
+        return LoadFrom(EquipFolder, "item_" + itemId);
     }
 }

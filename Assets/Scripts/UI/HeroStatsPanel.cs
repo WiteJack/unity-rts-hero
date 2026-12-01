@@ -50,6 +50,8 @@ public class HeroStatsPanel : MonoBehaviour
     private HeroStats hero;
     private Text[] valueTexts;
     private float heroSearchTimer;
+    private UIMarginFitter marginFitterRef;   // Обновление 43: для живого sync смещения из инспектора
+    private Vector2 lastPanelOffset;
     private float refreshTimer;
 
     void Start()
@@ -59,6 +61,15 @@ public class HeroStatsPanel : MonoBehaviour
 
     void Update()
     {
+        // ОБНОВЛЕНИЕ 43 (фикс): правка panelOffset в инспекторе подхватывается сразу,
+        // а не только при смене разрешения (fitter раньше копировал смещение один раз).
+        if (marginFitterRef != null && panelOffset != lastPanelOffset)
+        {
+            lastPanelOffset = panelOffset;
+            marginFitterRef.extraOffset = panelOffset;
+            marginFitterRef.Apply();
+        }
+
         if (!showPanel || valueTexts == null) return;
 
         // Герой спавнится в рантайме — ищем, пока не найдём (раз в полсекунды, не каждый кадр)
@@ -152,6 +163,8 @@ public class HeroStatsPanel : MonoBehaviour
         // переприменяется при смене разрешения и масштаба канваса (UIMarginFitter).
         var marginFitter = panelRect.gameObject.AddComponent<UIMarginFitter>();
         marginFitter.extraOffset = panelOffset; // ручное смещение из инспектора поверх отступа 5% (Обновление 38)
+        marginFitterRef = marginFitter;          // Обновление 43
+        lastPanelOffset = panelOffset;
         marginFitter.bottomMargin = UIMargins.InsetFraction;
         marginFitter.stackAboveHeroBars = true;
         marginFitter.Apply();

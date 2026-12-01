@@ -53,6 +53,8 @@ public class HeroStatsBarsUI : MonoBehaviour
     private Text respawnText;
     private HeroRespawn heroRespawn;
     private float heroSearchTimer;
+    private UIMarginFitter marginFitterRef;   // Обновление 43: для живого sync смещения из инспектора
+    private Vector2 lastBarsOffset;
 
     // ВАЖНО: Image.Type.Filled в uGUI НЕ работает без спрайта — при null-спрайте
     // Image всегда рисуется как Simple (полный прямоугольник), fillAmount игнорируется
@@ -78,6 +80,15 @@ public class HeroStatsBarsUI : MonoBehaviour
 
     void Update()
     {
+        // ОБНОВЛЕНИЕ 43 (фикс): раньше fitter копировал barsOffset один раз при построении —
+        // правка смещения в инспекторе (например Y:500) не подхватывалась и блок «висел» внизу.
+        if (marginFitterRef != null && barsOffset != lastBarsOffset)
+        {
+            lastBarsOffset = barsOffset;
+            marginFitterRef.extraOffset = barsOffset;
+            marginFitterRef.Apply();
+        }
+
         // Герой спавнится в рантайме — ищем, пока не найдём (раз в полсекунды)
         if (hero == null)
         {
@@ -186,6 +197,8 @@ public class HeroStatsBarsUI : MonoBehaviour
         // работает как ДОПОЛНИТЕЛЬНОЕ смещение поверх отступа (Y:500 = на 500 выше отступа).
         var marginFitter = rootObj.AddComponent<UIMarginFitter>();
         marginFitter.extraOffset = barsOffset;
+        marginFitterRef = marginFitter;          // Обновление 43
+        lastBarsOffset = barsOffset;
         marginFitter.bottomMargin = UIMargins.InsetFraction;
         marginFitter.Apply();
 

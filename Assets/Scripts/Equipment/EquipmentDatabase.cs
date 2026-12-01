@@ -426,6 +426,18 @@ public static class EquipmentDatabase
 
         d = Mk(4, 19, "Штандарт Империи");
         d.auraRadius = 800f; d.auraAttackFlat = 50f; d.auraAttackSpeed = 25f; d.auraDefense = 6f; all.Add(d);
+
+        // ОБНОВЛЕНИЕ 43: иконки подхватываются автоматически из Resources/item/Normal
+        // (item_<id>_256/_64 — id = (тир-1)*100 + номер в тире). Владелец указал папку
+        // Assets/Resources/item/Normal — никаких настроек в инспекторе не нужно.
+        int iconsLoaded = 0;
+        foreach (var def in all)
+        {
+            def.icon = IconLibrary.GetEquipmentIcon(def.id);
+            if (def.icon != null) iconsLoaded++;
+        }
+        Debug.Log("[EQ] EquipmentDatabase: иконки снаряжения " + iconsLoaded + "/" + all.Count +
+                  " загружены из Resources/item/Normal (Обновление 43).");
     }
 
     // ==================== ПОИСК ====================
