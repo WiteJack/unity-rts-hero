@@ -125,7 +125,7 @@ public class HeroMovement : MonoBehaviour
 
         // Обновление 39 (диагностика): Include триггеров явно — если в Project Settings выключены
         // попадания по триггерам, коллайдеры-триггеры юнитов молча пропускались бы лучом.
-        if (Physics.Raycast(ray, out hit, 500f, ~0, QueryTriggerInteraction.Include))
+        if (Physics.Raycast(ray, out hit, 500f, ~0, QueryTriggerInteraction.Collide))
         {
             if (agent == null || !agent.isOnNavMesh)
             {
