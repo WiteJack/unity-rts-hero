@@ -2,60 +2,51 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// ОБНОВЛЕНИЕ 41: библиотека иконок из Assets/Resources/Icons (нарисованы процедурно, стиль WC3).
+/// ОБНОВЛЕНИЕ 42: библиотека иконок, привязанная к герою. Порядок поиска:
+///   1) Assets/Resources/prefabHeroesPlayer/&lt;heroId&gt;/icon/&lt;base&gt;_256.png — папка героя
+///   2) там же _64.png (запасной размер)
+///   3) Assets/Resources/Icons/&lt;base&gt;_256.png — общая папка (старое расположение, fallback)
 /// Грузим Texture2D через Resources.Load и создаём спрайт в рантайме (Sprite.Create) —
 /// так не зависим от настроек импорта текстуры в инспекторе (Texture Type может быть Default).
-/// Имена баз (без "_256"/"_64"):
-///   icon_skill_kings_rage            — Ярость короля
-///   icon_skill_shield_burst          — Взрыв щита
-///   icon_skill_empire_shield_passive — Щит империи (пассив)
-///   icon_skill_bloodline             — Родословная (пассив)
-///   icon_skill_attribute_bonus       — плюсик атрибутов
-///   icon_artifact_blessed_sword      — уник «М»: Благословленный меч
-///   icon_gear_shield_empire          — уник «Щ»: Щит империи
+/// Неудачные поиски кэшируются (без спама предупреждений в лог).
 /// </summary>
 public static class IconLibrary
 {
-    private const string Folder = "Icons/"; // внутри Assets/Resources
+    private const string SharedFolder = "Icons/"; // общая папка (fallback) внутри Assets/Resources
 
     private static readonly Dictionary<string, Sprite> _cache = new Dictionary<string, Sprite>();
 
-    private static Sprite Load(string baseName)
+    /// <summary>
+    /// Иконка героя: сначала его папка prefabHeroesPlayer/&lt;heroId&gt;/icon, потом общая Icons.
+    /// heroId — например "Andron" (из HeroSkillSet.HeroId). baseName — база имени PNG без "_256"/"_64".
+    /// </summary>
+    public static Sprite GetForHero(string heroId, string baseName)
     {
-        if (_cache.TryGetValue(baseName, out var cached) && cached != null) return cached;
+        if (string.IsNullOrEmpty(heroId)) heroId = "Andron";
+        var s = LoadFrom("prefabHeroesPlayer/" + heroId + "/icon/", baseName);
+        if (s == null) s = LoadFrom(SharedFolder, baseName);
+        return s;
+    }
 
-        var tex = Resources.Load<Texture2D>(Folder + baseName + "_256");
+    private static Sprite LoadFrom(string folder, string baseName)
+    {
+        string key = folder + baseName;
+        if (_cache.TryGetValue(key, out var cached) && cached != null) return cached;
+        if (_cache.ContainsKey(key)) return null; // уже искали и не нашли — не спамим лог
+
+        var tex = Resources.Load<Texture2D>(key + "_256");
         if (tex == null)
-            tex = Resources.Load<Texture2D>(Folder + baseName + "_64"); // запасной вариант
+            tex = Resources.Load<Texture2D>(key + "_64"); // запасной вариант
         if (tex == null)
         {
-            Debug.LogWarning("[UI] IconLibrary: не нашёл иконку Resources/" + Folder + baseName + "_256(.png)");
+            Debug.LogWarning("[UI] IconLibrary: \u043d\u0435 \u043d\u0430\u0448\u0451\u043b \u0438\u043a\u043e\u043d\u043a\u0443 Resources/" + key + "_256(.png)");
+            _cache[key] = null;
             return null;
         }
 
         var sprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height),
             new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
-        _cache[baseName] = sprite;
+        _cache[key] = sprite;
         return sprite;
     }
-
-    /// <summary>Иконка навыка Андрона по SkillId (null — если картинка не найдена).</summary>
-    public static Sprite GetSkillIcon(AndronSkills.SkillId id)
-    {
-        switch (id)
-        {
-            case AndronSkills.SkillId.Rage:                return Load("icon_skill_kings_rage");
-            case AndronSkills.SkillId.ShieldBlast:         return Load("icon_skill_shield_burst");
-            case AndronSkills.SkillId.EmpireShieldPassive: return Load("icon_skill_empire_shield_passive");
-            case AndronSkills.SkillId.BloodlinePassive:    return Load("icon_skill_bloodline");
-            case AndronSkills.SkillId.Attributes:          return Load("icon_skill_attribute_bonus");
-            default: return null;
-        }
-    }
-
-    /// <summary>Уникальный артефакт «М» — Благословленный меч.</summary>
-    public static Sprite UniqueArtifact => Load("icon_artifact_blessed_sword");
-
-    /// <summary>Уникальное снаряжение «Щ» — Щит империи.</summary>
-    public static Sprite UniqueGear => Load("icon_gear_shield_empire");
 }

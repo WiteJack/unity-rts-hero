@@ -85,6 +85,9 @@ public class HeroBottomPanelUI : MonoBehaviour
     private SkillButton[] skillButtons;
     private Text[] attrValueTexts;  // ЖИВЫЕ цифры атрибутов (контейнер, после скиллов)
     private Text[] charValueTexts;  // живые цифры характеристик (отдельный бар слева снизу)
+    private HeroSkillSet skillSet;      // ОБНОВЛЕНИЕ 42: провайдер скиллов текущего героя (висит на префабе героя)
+    private bool skillSetApplied = false; // набор героя уже подсосан в кнопки
+    private string heroIconId = "Andron"; // ид героя для папки иконок prefabHeroesPlayer/<id>/icon
 
     private static readonly string[] AttrNames = { "Сила", "Живучесть", "Выносливость", "Ловкость", "Мудрость", "Сила воли" };
     private static readonly string[] CharNames =
@@ -101,6 +104,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         public Text levelText;
         public Text hotkeyText;
         public Image plus;
+        public SkillButtonClick click; // ОБНОВЛЕНИЕ 42: переозначается при подсосе набора героя
         public Image cooldown;
         public Text cooldownText;
         public AndronSkills.SkillId id;
@@ -148,6 +152,9 @@ public class HeroBottomPanelUI : MonoBehaviour
                     skills = hero.GetComponent<AndronSkills>();
                     heroAI = hero.GetComponent<BattleAI>();
                     heroAgent = hero.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    // ОБНОВЛЕНИЕ 42: набор скиллов подсасывается с героя (не зашит в интерфейс)
+                    skillSet = hero.GetComponent<HeroSkillSet>();
+                    ApplySkillSetToButtons();
                 }
             }
             if (hero == null) return;
@@ -223,21 +230,20 @@ public class HeroBottomPanelUI : MonoBehaviour
         contBg.color = panelBackColor;
         contBg.raycastTarget = false;
 
-        // 1) СКИЛЛЫ (1 2 3 4 5, идут слева направо)
-        var skillsData = new (string name, string hotkey, AndronSkills.SkillId id)[]
-        {
-            ("Ярость короля",  "1", AndronSkills.SkillId.Rage),
-            ("Взрыв щита",     "2", AndronSkills.SkillId.ShieldBlast),
-            ("Щит империи",    "3", AndronSkills.SkillId.EmpireShieldPassive),
-            ("Родословная",    "4", AndronSkills.SkillId.BloodlinePassive),
-            ("Атрибуты",       "5", AndronSkills.SkillId.Attributes), // плюсик в конце
-        };
+        // 1) СКИЛЛЫ (идут слева направо) — ОБНОВЛЕНИЕ 42: набор подсасывается с героя
+        // (HeroSkillSet на префабе), а не зашит в интерфейс. Панель строится в Start раньше спавна
+        // героя — пока ставим fallback (набор Андрона); когда герой найден, ApplySkillSetToButtons()
+        // переозначит кнопки под его набор (ид, хоткеи, иконки).
+        skillSet = hero != null ? hero.GetComponent<HeroSkillSet>() : null;
+        HeroSkillSet.SkillUIDef[] skillsData = skillSet != null
+            ? skillSet.GetSkillUIDefs()
+            : AndronSkillSet.BuildDefs(); // fallback до спавна героя
+        heroIconId = skillSet != null ? skillSet.HeroId : "Andron";
 
         skillButtons = new SkillButton[skillsData.Length];
         for (int i = 0; i < skillsData.Length; i++)
         {
-            var data = skillsData[i];
-            skillButtons[i] = CreateSkillButton(contRect, i, data.name, data.hotkey, data.id);
+            skillButtons[i] = CreateSkillButton(contRect, i, skillsData[i]);
         }
 
         // 2) АТРИБУТЫ — живые цифры сразу после скиллов (Сила … Сила воли, 5 раз/сек)
@@ -420,9 +426,9 @@ public class HeroBottomPanelUI : MonoBehaviour
     }
 
     private SkillButton CreateSkillButton(RectTransform root, int index,
-                                          string skillName, string hotkey, AndronSkills.SkillId id)
+                                          HeroSkillSet.SkillUIDef def)
     {
-        var btnGO = new GameObject("Skill_" + skillName.Replace(" ", "_"), typeof(RectTransform));
+        var btnGO = new GameObject("Skill_" + def.displayName.Replace(" ", "_"), typeof(RectTransform));
         var rect = (RectTransform)btnGO.transform;
         rect.SetParent(root, false);
         rect.anchorMin = new Vector2(0f, 0f);
@@ -437,7 +443,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         bg.color = skillBackColor;
         bg.raycastTarget = true;
 
-        var btn = new SkillButton { bg = bg, root = rect, id = id, hotkey = hotkey };
+        var btn = new SkillButton { bg = bg, root = rect, id = def.id, hotkey = def.hotkey };
 
         // иконка навыка (приглушённо-белая, пока нет своей картинки)
         var iconGO = new GameObject("Icon", typeof(RectTransform));
@@ -455,7 +461,7 @@ public class HeroBottomPanelUI : MonoBehaviour
 
         // ОБНОВЛЕНИЕ 41: своя иконка навыка из Assets/Resources/Icons
         // (если картинка есть — красим белым, если нет — остаётся приглушённая заглушка)
-        var skillIcon = IconLibrary.GetSkillIcon(id);
+        var skillIcon = IconLibrary.GetForHero(heroIconId, def.iconName);
         if (skillIcon != null)
         {
             icon.sprite = skillIcon;
@@ -465,7 +471,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         // цифра-хоткей по центру кнопки (видно, что это 1/2/3/4/5)
         var hk = CreateLabel(rect, "Hotkey", 18);
         hk.alignment = TextAnchor.MiddleCenter;
-        hk.text = hotkey;
+        hk.text = def.hotkey;
         btn.hotkeyText = hk;
 
         // ЦИФРА АКТИВАЦИИ: уровень навыка "N/5" (или очки у 5-й кнопки)
@@ -520,6 +526,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         var click = btnGO.AddComponent<SkillButtonClick>();
         click.skillId = id;
         click.owner = this;
+        btn.click = click; // ОБНОВЛЕНИЕ 42
 
         // ОБНОВЛЕНИЕ 24: тултип — наведение 0.2 сек показывает описание, уход курсора закрывает
         var hover = btnGO.AddComponent<TooltipHover>();
@@ -699,7 +706,8 @@ public class HeroBottomPanelUI : MonoBehaviour
         }
         // уника качается — своя иконка уника + цифра уровня + золотая полоска
         // ОБНОВЛЕНИЕ 41: «М» — Благословленный меч, «Щ» — Щит империи
-        var uniqueIcon = mark == "М" ? IconLibrary.UniqueArtifact : IconLibrary.UniqueGear;
+        var uniqueIcon = IconLibrary.GetForHero(heroIconId,
+            mark == "М" ? "icon_artifact_blessed_sword" : "icon_gear_shield_empire");
         if (uniqueIcon != null)
         {
             icon.sprite = uniqueIcon;
@@ -715,6 +723,36 @@ public class HeroBottomPanelUI : MonoBehaviour
     }
 
     // ==================== ДЕЙСТВИЯ КЛИКОВ ====================
+
+    /// <summary>ОБНОВЛЕНИЕ 42: герой заспавнился — переозначаем кнопки скиллов под его набор (HeroSkillSet).</summary>
+    private void ApplySkillSetToButtons()
+    {
+        if (skillSet == null || skillSetApplied || skillButtons == null) return;
+        skillSetApplied = true;
+        heroIconId = skillSet.HeroId;
+        var defs = skillSet.GetSkillUIDefs();
+        if (defs.Length != skillButtons.Length)
+            Debug.LogWarning("[UI] HeroSkillSet \"" + skillSet.HeroId + "\": скиллов " + defs.Length
+                + ", а кнопок " + skillButtons.Length + " — применяю первые " + Mathf.Min(defs.Length, skillButtons.Length));
+        int n = Mathf.Min(defs.Length, skillButtons.Length);
+        for (int i = 0; i < n; i++)
+        {
+            var btn = skillButtons[i];
+            var def = defs[i];
+            if (btn == null) continue;
+            btn.id = def.id;
+            if (btn.hotkeyText != null) btn.hotkeyText.text = def.hotkey;
+            if (btn.click != null) btn.click.skillId = def.id;
+            var icon = IconLibrary.GetForHero(heroIconId, def.iconName);
+            if (btn.icon != null && icon != null)
+            {
+                btn.icon.sprite = icon;
+                btn.icon.color = Color.white;
+            }
+        }
+        Debug.Log("[UI] Набор скиллов подсосан с героя: " + skillSet.HeroId + " (" + n + " шт.)");
+    }
+
 
     public void OnSlotClicked(int slotIndex)
     {
