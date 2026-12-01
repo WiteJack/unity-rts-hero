@@ -62,7 +62,7 @@ public class NeutralFactionTag : MonoBehaviour
 
     // изначальные значения инспектора (захвачены один раз в Awake) — масштаб считаем ровно от них, ×2^(тир−1)
     private bool basesCaptured = false;
-    private float baseMaxHP, baseDamage, baseDefense, baseRegen, baseAttackRange;
+    private float baseMaxHP, baseDamage, baseDefense, baseRegen;
     // ОБНОВЛЕНИЕ 45: базовые награды (захватываются один раз от изначальных значений инспектора,
     // дальше масштабируются ×2^(tier-1) — по диздоку «Прокачка и опыт»: каждый тир удваивает
     // золото за убийство, закрытый параметр настраивается только для первого тира).
@@ -130,7 +130,7 @@ public class NeutralFactionTag : MonoBehaviour
     }
 #endif
 
-    // ==================== ТИРЫ: СТАТЫ (×2 ОТ ИЗНАЧАЛЬНЫХ, КРОМЕ СКОРОСТИ АТАКИ/ПЕРЕДВИЖЕНИЯ) ====================
+    // ==================== ТИРЫ: СТАТЫ (×2 ОТ ИЗНАЧАЛЬНЫХ, КРОМЕ СКОРОСТИ И РАДИУСА АТАКИ, ПЕРЕДВИЖЕНИЯ) ====================
 
     /// <summary>Применяет множитель тира к статам. Живому юниту было HP переносится пропорционально; мёртвый получит полное HP на респавне.</summary>
     public void ApplyTierToStats(bool healProportional = true)
@@ -143,8 +143,6 @@ public class NeutralFactionTag : MonoBehaviour
             baseDamage = stats.baseDamage;
             baseDefense = stats.defense;
             baseRegen = stats.hpRegenPerSecond;
-            var ai = GetComponent<BattleAI>();
-            if (ai != null) baseAttackRange = ai.attackRange;
             basesCaptured = true;
         }
 
@@ -155,13 +153,9 @@ public class NeutralFactionTag : MonoBehaviour
         stats.defense = baseDefense * mult;
         stats.hpRegenPerSecond = baseRegen * mult;
 
-        var battleAI = GetComponent<BattleAI>();
-        if (battleAI != null && baseAttackRange > 0f)
-        {
-            battleAI.attackRange = baseAttackRange * mult;
-            // Лимит удара (maxHitDistance/инжектор UnitHitRangeInjector) — отдельная механика Обн. 28;
-            // если дальниковый/ближниковый лимит нужен тировым — ставьте юниту свой maxHitDistance.
-        }
+        // ОБНОВЛЕНИЕ 45а: радиус атаки НЕ масштабируется от тира (решение владельца) —
+        // у юнита он остаётся ровно таким, как задан в инспекторе BattleAI.
+        // Лимит удара (maxHitDistance/инжектор UnitHitRangeInjector) — отдельная механика Обн. 28.
 
 
         // ОБНОВЛЕНИЕ 45: награды масштабируются от тира вместе со статами (×2^(tier-1)).
@@ -188,7 +182,7 @@ public class NeutralFactionTag : MonoBehaviour
         if (healProportional && oldMax > 0f && stats.currentHP > 0f && !stats.isDead)
             stats.currentHP = Mathf.Min(stats.currentHP * (stats.maxHP / oldMax), stats.maxHP);
 
-        if (tier > 1) Debug.Log($"[НЕЙТРАЛ] {gameObject.name}: тир {tier} → HP {stats.maxHP:0}, атака {stats.baseDamage:0}, защита {stats.defense:0}, реген {stats.hpRegenPerSecond:0.#}/с (×{mult:0.#} от изначальных). Скорость атаки и передвижения БЕЗ изменений (диздок).");
+        if (tier > 1) Debug.Log($"[НЕЙТРАЛ] {gameObject.name}: тир {tier} → HP {stats.maxHP:0}, атака {stats.baseDamage:0}, защита {stats.defense:0}, реген {stats.hpRegenPerSecond:0.#}/с (×{mult:0.#} от изначальных). Скорость и радиус атаки, передвижение — БЕЗ изменений (диздок; радиус зафиксирован решением владельца, Об.45а).");
     }
 
     // ==================== ТИРЫ: КОНТУР ЦВЕТА ТИРА (ОБНОВЛЕНИЕ 33, вместо полной заливки) ====================
