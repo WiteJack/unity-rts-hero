@@ -30,6 +30,8 @@ public class HeroMovement : MonoBehaviour
     [Header("Клик по неатакуемому (союзник/здание) — просто подбежать (Обновление 39)")]
     [Tooltip("На каком расстоянии останавливаться у цели, которую нельзя атаковать (союзник, здание)")]
     public float approachStopDistance = 2f;
+    [Tooltip("Писать в консоль [КЛИК]-диагностику: во что попал луч и почему герой так решил. Выключить, когда надоест :)")]
+    public bool clickDiagnostics = true;
 
     // true — клик по врагу/нейтралу (подбежать и атаковать), false — клик по неатакуемому (просто подойти)
     private bool attackingClickedTarget = false;
@@ -121,9 +123,19 @@ public class HeroMovement : MonoBehaviour
         Ray ray = mainCamera.ScreenPointToRay(mousePos);
         RaycastHit hit;
 
-        if (Physics.Raycast(ray, out hit, 500f))
+        // Обновление 39 (диагностика): Include триггеров явно — если в Project Settings выключены
+        // попадания по триггерам, коллайдеры-триггеры юнитов молча пропускались бы лучом.
+        if (Physics.Raycast(ray, out hit, 500f, ~0, QueryTriggerInteraction.Include))
         {
-            if (agent == null || !agent.isOnNavMesh) return;
+            if (agent == null || !agent.isOnNavMesh)
+            {
+                if (clickDiagnostics) Debug.LogWarning("[КЛИК] герой НЕ на NavMesh (isOnNavMesh=false) — приказ игнорируется.");
+                return;
+            }
+
+            if (clickDiagnostics)
+                Debug.Log("[КЛИК] луч попал в '" + hit.collider.name + "' (слой " + hit.collider.gameObject.layer +
+                          " " + LayerMask.LayerToName(hit.collider.gameObject.layer) + ")");
 
             Transform enemy = GetValidClickedEnemy(hit.collider);
 
@@ -137,6 +149,8 @@ public class HeroMovement : MonoBehaviour
 
                 AssignTargetToBattleAI(enemy);
                 StartCoroutine(FlashEnemyWhite(enemy));
+
+                if (clickDiagnostics) Debug.Log("[КЛИК] атака: ' + name + ' — подбегаю и отдаю в BattleAI".Replace("'+name+'", enemy.name));
 
                 if (anim != null)
                 {
@@ -157,6 +171,7 @@ public class HeroMovement : MonoBehaviour
                 clickedTarget = approach;
                 isMovingByOrder = true;
                 attackingClickedTarget = false;
+                if (clickDiagnostics) Debug.Log("[КЛИК] неатакуемый: '" + approach.name + "' — просто подбегаю.");
                 orderTime = Time.time;
                 lastOrderPoint = approach.position;
 
@@ -172,6 +187,17 @@ public class HeroMovement : MonoBehaviour
                 return;
             }
 
+            // Диагностика: клик по слою врага/нейтрала, но живого юнита нет — типичный случай:
+            // нейтрал мёртв и в цикле респавна (NeutralFactionTag выключает коллайдеры, труп ещё виден),
+            // луч пролетел сквозь него в землю — поэтому «на этого волка не сработало».
+            if (clickDiagnostics)
+            {
+                int hitLayer = hit.collider.gameObject.layer;
+                if (hitLayer == enemyLayer || hitLayer == neutralLayer)
+                    Debug.Log("[КЛИК] слой врага/нейтрала, но живой UnitStats/HeroStats не найден — юнит мёртв или возрождается. Иду в точку.");
+                else
+                    Debug.Log("[КЛИК] обычный переход в точку " + hit.point + " (NavMesh: " + SampleNavMeshPoint(hit.point) + ")");
+            }
             clickedTarget = null;
             isMovingByOrder = true;
             orderTime = Time.time;
