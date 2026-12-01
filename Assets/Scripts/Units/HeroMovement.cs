@@ -27,6 +27,13 @@ public class HeroMovement : MonoBehaviour
     private float orderTime = 0f;
     private Transform clickedTarget = null;
 
+    [Header("Клик по неатакуемому (союзник/здание) — просто подбежать (Обновление 39)")]
+    [Tooltip("На каком расстоянии останавливаться у цели, которую нельзя атаковать (союзник, здание)")]
+    public float approachStopDistance = 2f;
+
+    // true — клик по врагу/нейтралу (подбежать и атаковать), false — клик по неатакуемому (просто подойти)
+    private bool attackingClickedTarget = false;
+
     void Start()
     {
         anim = GetComponentInChildren<Animator>(true);
@@ -67,13 +74,32 @@ public class HeroMovement : MonoBehaviour
                 agent.SetDestination(lastOrderPoint);
             }
 
-            float range = battleAI != null ? battleAI.attackRange : 2f;
-            float distToEnemy = Vector3.Distance(transform.position, clickedTarget.position);
-            if (distToEnemy.CompareTo(range) != 1)
+            float distToTarget = Vector3.Distance(transform.position, clickedTarget.position);
+
+            if (attackingClickedTarget)
             {
-                AssignTargetToBattleAI(clickedTarget);
-                clickedTarget = null;
-                isMovingByOrder = false;
+                // Обновление 39: подбежать к врагу/нейтралу и отдать его в BattleAI, когда в радиусе атаки
+                float range = battleAI != null ? battleAI.attackRange : 2f;
+                if (distToTarget <= range)
+                {
+                    AssignTargetToBattleAI(clickedTarget);
+                    clickedTarget = null;
+                    isMovingByOrder = false;
+                }
+            }
+            else
+            {
+                // Обновление 39: к неатакуемому (союзник, здание) просто подбегаем и останавливаемся рядом
+                float stopDist = Mathf.Max(approachStopDistance, agent != null ? agent.stoppingDistance + 0.35f : 0.35f);
+                if (distToTarget <= stopDist)
+                {
+                    if (agent != null && agent.isOnNavMesh)
+                    {
+                        agent.SetDestination(transform.position); // стоп рядом с целью
+                    }
+                    clickedTarget = null;
+                    isMovingByOrder = false;
+                }
             }
             return;
         }
@@ -105,6 +131,7 @@ public class HeroMovement : MonoBehaviour
             {
                 clickedTarget = enemy;
                 isMovingByOrder = true;
+                attackingClickedTarget = true;
                 orderTime = Time.time;
                 lastOrderPoint = enemy.position;
 
@@ -123,10 +150,32 @@ public class HeroMovement : MonoBehaviour
                 return;
             }
 
+            // Обновление 39: клик по неатакуемому (союзник, здание) — герой просто подбегает к нему
+            Transform approach = GetClickedApproachTarget(hit.collider);
+            if (approach != null)
+            {
+                clickedTarget = approach;
+                isMovingByOrder = true;
+                attackingClickedTarget = false;
+                orderTime = Time.time;
+                lastOrderPoint = approach.position;
+
+                if (anim != null)
+                {
+                    anim.ResetTrigger("OnAttack");
+                    anim.Play("Idle", 0, 0f);
+                }
+
+                agent.isStopped = false;
+                agent.updateRotation = true;
+                agent.SetDestination(lastOrderPoint);
+                return;
+            }
+
             clickedTarget = null;
             isMovingByOrder = true;
             orderTime = Time.time;
-            lastOrderPoint = hit.point;
+            lastOrderPoint = SampleNavMeshPoint(hit.point); // Обновление 39: точка могла попасть в коллайдер вне NavMesh
 
             if (anim != null)
             {
@@ -161,6 +210,37 @@ public class HeroMovement : MonoBehaviour
         if (hStats != null && !hStats.isDead) return hStats.transform;
 
         return null;
+    }
+
+    // Обновление 39: клик по неатакуемому — союзник/свой юнит (слои 6 PLAYER, 7 ALLIES)
+    // или здание (BuildingStats). Для земли/прочего — null: обычный переход по точке.
+    private Transform GetClickedApproachTarget(Collider col)
+    {
+        if (col == null) return null;
+
+        var bStats = col.GetComponentInParent<BuildingStats>();
+        if (bStats != null) return bStats.transform;
+
+        int layer = col.gameObject.layer;
+        if (layer != 6 && layer != 7) return null;
+
+        UnitStats uStats = col.GetComponentInParent<UnitStats>();
+        if (uStats != null && !uStats.isDead) return uStats.transform;
+
+        HeroStats hStats = col.GetComponentInParent<HeroStats>();
+        if (hStats != null && !hStats.isDead) return hStats.transform;
+
+        return null;
+    }
+
+    // Обновление 39: точка клика могла попасть в коллайдер объекта вне NavMesh (дерево, камень) —
+    // ищем ближайшую точку сетки, иначе путь не построится и герой не пойдёт.
+    private Vector3 SampleNavMeshPoint(Vector3 point)
+    {
+        NavMeshHit nmHit;
+        if (NavMesh.SamplePosition(point, out nmHit, 1.5f, NavMesh.AllAreas)) return nmHit.position;
+        if (NavMesh.SamplePosition(point, out nmHit, 4f, NavMesh.AllAreas)) return nmHit.position;
+        return point;
     }
 
     private bool IsTargetDead(Transform target)
