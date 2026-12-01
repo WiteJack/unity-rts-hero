@@ -495,7 +495,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         pRect.anchoredPosition = new Vector2(-2f, -2f);
         pRect.sizeDelta = new Vector2(22f, 22f); // ОБНОВЛЕНИЕ 23: было 16 — промахивались
         var plusClick = plusGO.AddComponent<PlusClick>();
-        plusClick.skillId = id;
+        plusClick.skillId = def.id;
         var plusText = CreateLabel(plusGO.transform, "PlusText", 14);
         plusText.alignment = TextAnchor.MiddleCenter;
         plusText.text = "+";
@@ -524,13 +524,13 @@ public class HeroBottomPanelUI : MonoBehaviour
 
         // клик по кнопке — использовать актив / вложить очко
         var click = btnGO.AddComponent<SkillButtonClick>();
-        click.skillId = id;
+        click.skillId = def.id;
         click.owner = this;
         btn.click = click; // ОБНОВЛЕНИЕ 42
 
         // ОБНОВЛЕНИЕ 24: тултип — наведение 0.2 сек показывает описание, уход курсора закрывает
         var hover = btnGO.AddComponent<TooltipHover>();
-        var skillId = id;
+        var skillId = def.id;
         hover.TitleFn = () => SkillTooltipTitle(skillId);
         hover.BodyFn = () => SkillTooltipBody(skillId);
 
