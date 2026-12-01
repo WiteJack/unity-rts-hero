@@ -453,6 +453,15 @@ public class HeroBottomPanelUI : MonoBehaviour
         iRect.sizeDelta = new Vector2(skillSize - 16f, skillSize - 36f);
         btn.icon = icon;
 
+        // ОБНОВЛЕНИЕ 41: своя иконка навыка из Assets/Resources/Icons
+        // (если картинка есть — красим белым, если нет — остаётся приглушённая заглушка)
+        var skillIcon = IconLibrary.GetSkillIcon(id);
+        if (skillIcon != null)
+        {
+            icon.sprite = skillIcon;
+            icon.color = Color.white;
+        }
+
         // цифра-хоткей по центру кнопки (видно, что это 1/2/3/4/5)
         var hk = CreateLabel(rect, "Hotkey", 18);
         hk.alignment = TextAnchor.MiddleCenter;
@@ -688,9 +697,19 @@ public class HeroBottomPanelUI : MonoBehaviour
             if (tierText != null) tierText.text = mark;
             return;
         }
-        // уника качается — белая иконка + цифра уровня + золотая полоска
-        icon.sprite = WhiteSprite;
-        icon.color = new Color(1f, 1f, 1f, 0.9f);
+        // уника качается — своя иконка уника + цифра уровня + золотая полоска
+        // ОБНОВЛЕНИЕ 41: «М» — Благословленный меч, «Щ» — Щит империи
+        var uniqueIcon = mark == "М" ? IconLibrary.UniqueArtifact : IconLibrary.UniqueGear;
+        if (uniqueIcon != null)
+        {
+            icon.sprite = uniqueIcon;
+            icon.color = Color.white;
+        }
+        else
+        {
+            icon.sprite = WhiteSprite;
+            icon.color = new Color(1f, 1f, 1f, 0.9f);
+        }
         if (bottom != null) bottom.color = specialSlotColor;
         if (tierText != null) tierText.text = "у" + level;
     }
