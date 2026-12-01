@@ -453,10 +453,11 @@ public class HeroBottomPanelUI : MonoBehaviour
         icon.raycastTarget = false;
         var iRect = (RectTransform)iconGO.transform;
         iRect.SetParent(rect, false);
-        iRect.anchorMin = new Vector2(0.5f, 1f); iRect.anchorMax = new Vector2(0.5f, 1f);
-        iRect.pivot = new Vector2(0.5f, 1f);
-        iRect.anchoredPosition = new Vector2(0f, -16f);
-        iRect.sizeDelta = new Vector2(skillSize - 16f, skillSize - 36f);
+        // ОБНОВЛЕНИЕ 42: иконка на всю кнопку (как в WC3), а не маленькая в центре; оставляем рамку 3 px
+        iRect.anchorMin = Vector2.zero; iRect.anchorMax = Vector2.one;
+        iRect.pivot = new Vector2(0.5f, 0.5f);
+        iRect.offsetMin = new Vector2(3f, 3f);
+        iRect.offsetMax = new Vector2(-3f, -3f);
         btn.icon = icon;
 
         // ОБНОВЛЕНИЕ 41: своя иконка навыка из Assets/Resources/Icons
@@ -689,17 +690,26 @@ public class HeroBottomPanelUI : MonoBehaviour
     private void RefreshUniqueSlot(Image icon, Image bottom, Text tierText, int level, string mark, bool locked)
     {
         if (icon == null) return;
+        // ОБНОВЛЕНИЕ 42: иконка уника видна сразу фоном, но темно-серая (затемнение) —
+        // сразу понятно, что слот занят уником, но он ещё не работает
+        var dimIcon = IconLibrary.GetForHero(heroIconId,
+            mark == "М" ? "icon_artifact_blessed_sword" : "icon_gear_shield_empire");
         if (locked)
         {
-            icon.sprite = WhiteSprite;
-            icon.color = new Color(0.5f, 0.5f, 0.5f, 0.2f);
+            icon.sprite = dimIcon != null ? dimIcon : WhiteSprite;
+            icon.color = dimIcon != null
+                ? new Color(0.45f, 0.45f, 0.45f, 0.65f)   // темно-серая иконка уника
+                : new Color(0.5f, 0.5f, 0.5f, 0.2f);      // старая заглушка, если иконки нет
             if (tierText != null) tierText.text = mark; // "М" — нужна мета 10 уровня
             if (bottom != null) bottom.color = new Color(0.4f, 0.4f, 0.4f, 0.4f);
             return;
         }
         if (level <= 0)
         {
-            icon.color = new Color(0f, 0f, 0f, 0f);
+            icon.sprite = dimIcon != null ? dimIcon : WhiteSprite;
+            icon.color = dimIcon != null
+                ? new Color(0.45f, 0.45f, 0.45f, 0.65f)   // темно-серая иконка уника
+                : new Color(0f, 0f, 0f, 0f);              // старое поведение, если иконки нет
             if (bottom != null) bottom.color = specialSlotColor;
             if (tierText != null) tierText.text = mark;
             return;
