@@ -127,6 +127,12 @@ public class ShooterProjectileAttack : MonoBehaviour
         float damage = myStats.baseDamage;
         float dealtDamage = 0f;
 
+        // ОБНОВЛЕНИЕ 46: шина боевых событий — блоки/отражения/проки видят попадание снаряда
+        var sourceGo = myStats != null ? myStats.gameObject : gameObject;
+        var dmgEvent = new DamageEvent { source = sourceGo, target = directTarget.gameObject, amount = damage, isPhysical = true };
+        CombatEventBus.PublishBefore(dmgEvent);
+        damage = dmgEvent.amount;
+
         var targetUnit = directTarget.GetComponentInParent<UnitStats>();
         if (targetUnit != null && !targetUnit.isDead)
             dealtDamage = targetUnit.TakeDamage(damage);
@@ -134,6 +140,12 @@ public class ShooterProjectileAttack : MonoBehaviour
         var targetHero = directTarget.GetComponentInParent<HeroStats>();
         if (targetHero != null && !targetHero.isDead)
             dealtDamage = targetHero.TakeDamage(damage);
+
+        if (dealtDamage > 0f)
+        {
+            dmgEvent.dealt = dealtDamage;
+            CombatEventBus.PublishAfter(dmgEvent);
+        }
 
         if (battleAI != null && battleAI.showDamagePopups && dealtDamage > 0f)
             DamagePopup.Spawn(directTarget.position + Vector3.up * 1.5f, dealtDamage, false);

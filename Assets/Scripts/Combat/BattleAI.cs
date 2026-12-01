@@ -211,9 +211,20 @@ public class BattleAI : MonoBehaviour
             generatedDamage = myUnitStats.baseDamage;
         }
 
+        // ОБНОВЛЕНИЕ 46: шина боевых событий — проки снаряжения (EquipmentProcs) видят каждый удар
+        var dmgEvent = new DamageEvent { source = gameObject, target = currentTarget.gameObject, amount = generatedDamage, isPhysical = true };
+        CombatEventBus.PublishBefore(dmgEvent);
+        generatedDamage = dmgEvent.amount;
+
         float dealtDamage = 0f;
         if (targetHeroStats != null) dealtDamage = targetHeroStats.TakeDamage(generatedDamage);
         if (targetUnitStats != null) dealtDamage = targetUnitStats.TakeDamage(generatedDamage);
+
+        if (dealtDamage > 0f)
+        {
+            dmgEvent.dealt = dealtDamage;
+            CombatEventBus.PublishAfter(dmgEvent);
+        }
 
         if (showDamagePopups && dealtDamage > 0f)
         {

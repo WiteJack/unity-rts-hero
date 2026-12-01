@@ -386,7 +386,7 @@ public class AndronSkills : MonoBehaviour, IAttackHitInterceptor
             if (stats != null && stats.isDead) break;
 
             rageWaveRadius = attackRange * (1f + 0.5f * s); // волна КАЖДОГО удара дальше: +50%/+100%/…
-            rageWaveDamage = baseDamage + strengthMult * strength;
+            rageWaveDamage = (baseDamage + strengthMult * strength) * EquipmentProcs.AbilityAmp(); // ОБНОВЛЕНИЕ 46: «Корона рассудка» +15% к способностям (добавка, Ярость короля не менялась)
             rageWavePending = true; // взводим: волна уйдёт ТОЛЬКО по кадру события удара
 
             if (anim != null && stats != null)
@@ -445,6 +445,7 @@ public class AndronSkills : MonoBehaviour, IAttackHitInterceptor
         float[] eMult = { 1f, 1f, 1.5f, 1.5f, 2f };
         float[] radiusMult = { 7f, 9f, 11f, 13f, 16f }; // +600%..+1500% к дальности атаки (по диздоку)
         float baseDamage = 50f + sMult[shieldBlastLevel - 1] * stats.strength + eMult[shieldBlastLevel - 1] * stats.endurance;
+        baseDamage *= EquipmentProcs.AbilityAmp(); // ОБНОВЛЕНИЕ 46: «Корона рассудка» +15% к способностям
         float radius = range * radiusMult[shieldBlastLevel - 1];
 
         shieldBlastReadyTime = Time.time + shieldBlastCooldown;
