@@ -156,6 +156,16 @@ public class HeroRespawn : MonoBehaviour
         stats.currentHP = stats.maxHP;
         stats.currentMana = stats.maxMana;
 
+        // ОБНОВЛЕНИЕ 45: возвращаем управление — HeroMovement отключался при смерти
+        // (OnHeroDied) и оставался выключенным НАВСЕГДА: после возрождения герой стоял
+        // на месте, маячок клика не появлялся (он спавнится внутри HeroMovement.Update).
+        if (movement != null && !movement.enabled)
+        {
+            movement.enabled = true;
+            if (logEvents)
+                Debug.Log("[Возрождение] HeroMovement включён обратно — контроль над героем возвращён.");
+        }
+
         // Сброс анимации смерти: тело встаёт в Idle вместо замершего трупа
         if (anim != null)
         {

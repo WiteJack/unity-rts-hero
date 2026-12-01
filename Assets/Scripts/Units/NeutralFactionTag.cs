@@ -63,6 +63,12 @@ public class NeutralFactionTag : MonoBehaviour
     // изначальные значения инспектора (захвачены один раз в Awake) — масштаб считаем ровно от них, ×2^(тир−1)
     private bool basesCaptured = false;
     private float baseMaxHP, baseDamage, baseDefense, baseRegen, baseAttackRange;
+    // ОБНОВЛЕНИЕ 45: базовые награды (захватываются один раз от изначальных значений инспектора,
+    // дальше масштабируются ×2^(tier-1) — по диздоку «Прокачка и опыт»: каждый тир удваивает
+    // золото за убийство, закрытый параметр настраивается только для первого тира).
+    private bool rewardBasesCaptured = false;
+    private float baseXPReward;
+    private int baseGoldOnDeath, baseBossGoldOnDeath;
 
     private UnitStats stats;
     private Vector3 baseSpawnPos;
@@ -157,6 +163,28 @@ public class NeutralFactionTag : MonoBehaviour
             // если дальниковый/ближниковый лимит нужен тировым — ставьте юниту свой maxHitDistance.
         }
 
+
+        // ОБНОВЛЕНИЕ 45: награды масштабируются от тира вместе со статами (×2^(tier-1)).
+        // Диздок «Прокачка и опыт»: золото за убийство нейтрала удваивается каждым тиром,
+        // «закрытый параметр настраивается количество золота только для первого тира»;
+        // опыт масштабируется по тому же правилу (запрос владельца: «с тиром повышается
+        // всё необходимое вместе с XP»). База захватывается один раз от значений инспектора.
+        var reward = GetComponent<ExperienceReward>();
+        if (reward != null)
+        {
+            if (!rewardBasesCaptured)
+            {
+                baseXPReward = reward.xpReward;
+                baseGoldOnDeath = goldOnDeath;
+                baseBossGoldOnDeath = bossGoldOnDeath;
+                rewardBasesCaptured = true;
+            }
+            reward.xpReward = baseXPReward * mult;
+            goldOnDeath = Mathf.RoundToInt(baseGoldOnDeath * mult);
+            bossGoldOnDeath = Mathf.RoundToInt(baseBossGoldOnDeath * mult);
+            if (tier > 1)
+                Debug.Log($"[НЕЙТРАЛ] {gameObject.name}: тир {tier} → опыт {reward.xpReward:0}, золото {goldOnDeath} (босс {bossGoldOnDeath}) (×{mult:0.#} от изначальных).");
+        }
         if (healProportional && oldMax > 0f && stats.currentHP > 0f && !stats.isDead)
             stats.currentHP = Mathf.Min(stats.currentHP * (stats.maxHP / oldMax), stats.maxHP);
 
