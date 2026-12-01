@@ -212,14 +212,12 @@ public class HeroMovement : MonoBehaviour
         return null;
     }
 
-    // Обновление 39: клик по неатакуемому — союзник/свой юнит (слои 6 PLAYER, 7 ALLIES)
-    // или здание (BuildingStats). Для земли/прочего — null: обычный переход по точке.
+    // Обновление 39 (фикс 39.1): клик по неатакуемому — по слою: 6 PLAYER, 7 ALLIES (союзные
+    // юниты И здания/башни — у них тоже юнит-статы). Тип BuildingStats в проекте не используется,
+    // ссылка на него убрана (давала ошибку CS0246). Для земли/прочего — null: переход по точке.
     private Transform GetClickedApproachTarget(Collider col)
     {
         if (col == null) return null;
-
-        var bStats = col.GetComponentInParent<BuildingStats>();
-        if (bStats != null) return bStats.transform;
 
         int layer = col.gameObject.layer;
         if (layer != 6 && layer != 7) return null;
