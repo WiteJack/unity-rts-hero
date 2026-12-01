@@ -36,6 +36,7 @@ public class ShopUI : MonoBehaviour
     private Image[] cellBg = new Image[Cols * Rows];
     private Text[] cellName = new Text[Cols * Rows];
     private Text[] cellPrice = new Text[Cols * Rows];
+    private Image[] cellIcon = new Image[Cols * Rows]; // ОБНОВЛЕНИЕ 44: иконка предмета в ячейке магазина
 
     private float nextGoldRefresh;
 
@@ -131,6 +132,17 @@ public class ShopUI : MonoBehaviour
                 cImg.color = new Color(0.13f, 0.13f, 0.16f, 1f);
                 cImg.raycastTarget = true;
                 cellBg[idx] = cImg;
+
+                // ОБНОВЛЕНИЕ 44: иконка предмета фоном ячейки (текст названия/цены рисуется поверх).
+                // Раньше ячейка была только тёмный прямоугольник + текст — иконок шмота не было видно.
+                var iconGO = new GameObject("CellIcon", typeof(RectTransform));
+                var cellIconImg = iconGO.AddComponent<Image>();
+                cellIconImg.raycastTarget = false; // клики проходят в ячейку (покупка/тултип)
+                var ciRT = (RectTransform)iconGO.transform;
+                ciRT.SetParent(cell.transform, false);
+                ciRT.anchorMin = new Vector2(0f, 0f); ciRT.anchorMax = new Vector2(1f, 1f);
+                ciRT.offsetMin = new Vector2(2f, 16f); ciRT.offsetMax = new Vector2(-2f, -2f);
+                cellIcon[idx] = cellIconImg;
 
                 // Кнопка покупки
                 var btn = cell.AddComponent<Button>();
@@ -296,6 +308,13 @@ public class ShopUI : MonoBehaviour
         bool sold = def == null;
 
         cellBg[idx].color = sold ? new Color(0.07f, 0.07f, 0.08f, 1f) : new Color(0.13f, 0.13f, 0.16f, 1f);
+        // ОБНОВЛЕНИЕ 44: иконка предмета (или пусто, если ячейка распродана)
+        if (cellIcon[idx] != null)
+        {
+            var ico = sold ? null : IconLibrary.GetEquipmentIcon(def.id);
+            cellIcon[idx].sprite = ico;
+            cellIcon[idx].color = ico != null ? Color.white : new Color(0f, 0f, 0f, 0f);
+        }
         cellName[idx].text = sold ? "ПРОДАНО" : def.displayName;
         cellName[idx].color = sold ? new Color(0.55f, 0.55f, 0.55f, 1f) : Color.white;
         cellPrice[idx].text = sold ? "—" : PriceFor(idx).ToString();

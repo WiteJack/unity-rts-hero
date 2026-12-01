@@ -130,20 +130,33 @@ public class HeroTooltipUI : MonoBehaviour
     {
         if (positioned) return; // не дёргаем окно, курсор и так на иконке
         Vector2 mp = MouseScreen();
-        float scale = canvas != null ? canvas.scaleFactor : 1f; // канвас может быть со скалером
-        if (scale <= 0.0001f) scale = 1f;
 
-        float x = mp.x / scale + 18f;
-        float y = mp.y / scale - 12f;
+        // ОБНОВЛЕНИЕ 44: все координаты считаем в единицах канваса по его РЕАЛЬНОМУ прямоугольнику
+        // (canvas.rect.size), а не через Screen.width / scaleFactor. Со ScaleWithScreenSize
+        // (референс 1920x1080, match по ширине/высоте) старая формула давала неверную ширину
+        // видимой области — окно описания вылезало за край экрана. rect.size всегда точно
+        // равен видимой области канваса в юнитах, работает при любом скейлере.
+        float wUnits = Screen.width;
+        float hUnits = Screen.height;
+        var canvasRT = canvas != null ? canvas.transform as RectTransform : null;
+        if (canvasRT != null && canvasRT.rect.width > 1f && canvasRT.rect.height > 1f)
+        {
+            wUnits = canvasRT.rect.width;
+            hUnits = canvasRT.rect.height;
+        }
+        float pxToUnitsX = wUnits / Mathf.Max(1f, Screen.width);
+        float pxToUnitsY = hUnits / Mathf.Max(1f, Screen.height);
+
+        float x = mp.x * pxToUnitsX + 18f;
+        float y = mp.y * pxToUnitsY - 12f;
         float h = root.sizeDelta.y;
 
-        if (x + WIDTH > Screen.width / scale - 4f) x = mp.x / scale - 18f - WIDTH; // не влез справа — показываем слева от курсора
-        x = Mathf.Clamp(x, 4f, Mathf.Max(4f, Screen.width / scale - WIDTH - 4f));
-        y = Mathf.Clamp(y, h + 4f, Mathf.Max(h + 4f, Screen.height / scale - 4f)); // низ окна не ниже экрана
+        if (x + WIDTH > wUnits - 4f) x = mp.x * pxToUnitsX - 18f - WIDTH; // не влез справа — показываем слева от курсора
+        x = Mathf.Clamp(x, 4f, Mathf.Max(4f, wUnits - WIDTH - 4f));
+        y = Mathf.Clamp(y, h + 4f, Mathf.Max(h + 4f, hUnits - 4f)); // низ окна не ниже экрана
 
         root.anchoredPosition = new Vector2(x, y);
     }
-
     private static Vector2 MouseScreen()
     {
 #if ENABLE_INPUT_SYSTEM

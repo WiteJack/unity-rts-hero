@@ -57,7 +57,7 @@ public class NeutralFactionTag : MonoBehaviour
     public int goldOnDeath = 20;
     [Tooltip("Сколько золота падает с БОССА (вместо goldOnDeath)")]
     public int bossGoldOnDeath = 100;
-    [Tooltip("Спавнить сундучок со случайной вещью на месте смерти (цвет сундучка по тиру; тир 5 даёт сундучок тира 4 — выше в базе нет)")]
+    [Tooltip("Спавнить сундучок со случайной вещью — ТОЛЬКО с БОССА (цвет сундучка по тиру; тир 5 даёт сундучок тира 4)")]
     public bool dropChest = true;
 
     // изначальные значения инспектора (захвачены один раз в Awake) — масштаб считаем ровно от них, ×2^(тир−1)
@@ -290,11 +290,13 @@ public class NeutralFactionTag : MonoBehaviour
             }
         }
 
-        if (dropChest)
+        // ОБНОВЛЕНИЕ 44: сундучок со снаряжением падает ТОЛЬКО с босса (с обычных нейтралов/волков
+        // теперь только золото). dropChest остаётся общим выключателем в инспекторе.
+        if (dropChest && isBoss)
         {
             var chestTier = (EquipmentDatabase.Tier)Mathf.Clamp(tier, 1, 4);
             var pickup = EquipmentPickup.Spawn(deathPos, chestTier);
-            if (pickup != null) Debug.Log($"[НЕЙТРАЛ] {gameObject.name}: выпал сундучок (тир {(int)chestTier}) на месте смерти.");
+            if (pickup != null) Debug.Log($"[НЕЙТРАЛ] {gameObject.name} (БОСС): выпал сундучок (тир {(int)chestTier}) на месте смерти.");
         }
     }
 

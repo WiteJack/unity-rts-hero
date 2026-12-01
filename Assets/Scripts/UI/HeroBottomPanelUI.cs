@@ -770,11 +770,23 @@ public class HeroBottomPanelUI : MonoBehaviour
         if (slotIndex < 0 || slotIndex >= 6) return; // уники не снимаются
 
         var removed = equipment.Unequip(slotIndex);
-        if (removed != null && hero != null)
+        if (removed == null)
         {
-            // снятый предмет падает на пол сундучком рядом с героем (красится как сундуки)
-            EquipmentPickup.SpawnExact(hero.transform.position + hero.transform.right * 1.5f, removed);
+            Debug.Log("[СНАРЯЖЕНИЕ] Слот " + (slotIndex + 1) + " пуст — выкидывать нечего.");
+            return;
         }
+        if (hero == null)
+        {
+            Debug.LogWarning("[СНАРЯЖЕНИЕ] Герой ещё не найден — предмет снят, но уронить сундучок некуда.");
+            return;
+        }
+        // снятый предмет падает на пол сундучком рядом с героем (красится как сундуки).
+        // ОБНОВЛЕНИЕ 44: раньше бросали в 1.5 юнитах от героя, а радиус автоподбора 2.5 —
+        // сундучок через 0.25 с мгновенно подбирался обратно и казалось, что «выкинуть нельзя».
+        // Теперь бросок ЗА радиусом подбора: стоит на земле, пока герой сам не подойдёт.
+        var dropPos = hero.transform.position + hero.transform.right * 3.5f;
+        EquipmentPickup.SpawnExact(dropPos, removed);
+        Debug.Log("[СНАРЯЖЕНИЕ] Выброшен «" + removed.displayName + "» (слот " + (slotIndex + 1) + ") — сундучок в 3.5 юнитах (радиус подбора 2.5).");
     }
 
     public void OnSkillButtonClicked(AndronSkills.SkillId id)
