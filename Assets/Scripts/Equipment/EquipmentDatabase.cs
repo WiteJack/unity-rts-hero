@@ -33,7 +33,11 @@ public static class EquipmentDatabase
         Tier1 = 1,
         Tier2 = 2,
         Tier3 = 3,
-        Tier4 = 4
+        Tier4 = 4,
+
+        // ОБНОВЛЕНИЕ 49: секретный тег — вне системы тиров (решение владельца).
+        // Фиолетовый цвет фона, в UI вместо «Т5» показывается метка «С» / «(секретный)».
+        Secret = 5
     }
 
     /// <summary>Цвет "сундучка" на полу по тиру (из диздока): тир 1 — обычный (не красится), 2 — жёлтый, 3 — оранжевый, 4 — красный.</summary>
@@ -44,6 +48,8 @@ public static class EquipmentDatabase
             case Tier.Tier2: return new Color(1f, 0.92f, 0.20f);    // жёлтый
             case Tier.Tier3: return new Color(1f, 0.55f, 0.05f);    // оранжевый
             case Tier.Tier4: return new Color(0.85f, 0.10f, 0.10f); // красный
+            // ОБНОВЛЕНИЕ 49: секретный тег — фиолетовый фон (исключение из палитры, воля владельца)
+            case Tier.Secret: return new Color(0.60f, 0.20f, 0.85f);
             default: return new Color(0.55f, 0.40f, 0.22f);         // тир 1 — "деревянная" моделка
         }
     }
@@ -426,6 +432,17 @@ public static class EquipmentDatabase
 
         d = Mk(4, 19, "Штандарт Империи");
         d.auraRadius = 800f; d.auraAttackFlat = 50f; d.auraAttackSpeed = 25f; d.auraDefense = 6f; all.Add(d);
+
+        // ============================================================
+        // ОБНОВЛЕНИЕ 49 — СЕКРЕТ №1 «Венок надежды» (воля владельца)
+        // Вне тиров: тег Secret (фиолетовый). Выдаётся секретным камнем
+        // (Assets/Scripts/Secrets/SecretStone.cs) один раз за сессию.
+        // id 401 = Mk(5, 1, ...). +10 ко всем атрибутам.
+        // ============================================================
+        d = Mk(5, 1, "Венок надежды");
+        d.strength = 10f; d.vitality = 10f; d.endurance = 10f;
+        d.agility = 10f; d.wisdom = 10f; d.willpower = 10f;
+        all.Add(d);
 
         // ОБНОВЛЕНИЕ 43: иконки подхватываются автоматически из Resources/item/Normal
         // (item_<id>_256/_64 — id = (тир-1)*100 + номер в тире). Владелец указал папку

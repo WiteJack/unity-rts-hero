@@ -734,7 +734,8 @@ public class HeroBottomPanelUI : MonoBehaviour
             icon.sprite = def.icon != null ? def.icon : WhiteSprite; // нет картинки — БЕЛАЯ иконка
             icon.color = def.icon != null ? Color.white : new Color(1f, 1f, 1f, 0.85f);
             if (bottom != null) bottom.color = EquipmentDatabase.GetTierColor(def.tier);
-            if (tierText != null) tierText.text = "Т" + (int)def.tier;
+            // ОБНОВЛЕНИЕ 49: секретный тег вместо тира — метка «С» (полоска снизу фиолетовая через GetTierColor)
+            if (tierText != null) tierText.text = def.tier == EquipmentDatabase.Tier.Secret ? "С" : "Т" + (int)def.tier;
         }
     }
 
@@ -1020,7 +1021,10 @@ public class HeroBottomPanelUI : MonoBehaviour
     {
         if (equipment == null || index < 0 || index >= equipment.Slots.Length) return "Слот";
         var def = equipment.Slots[index];
-        return def != null ? def.displayName + "  (тир " + (int)def.tier + ")" : "Слот " + (index + 1) + " — пустой";
+        if (def == null) return "Слот " + (index + 1) + " — пустой";
+        // ОБНОВЛЕНИЕ 49: у секретных предметов вместо тира — тег «секретный»
+        return def.displayName + (def.tier == EquipmentDatabase.Tier.Secret
+            ? "  (секретный)" : "  (тир " + (int)def.tier + ")");
     }
 
     public string SlotTooltipBody(int index)
@@ -1034,7 +1038,9 @@ public class HeroBottomPanelUI : MonoBehaviour
                    "Т1 дерево, Т2 жёлтый, Т3 оранжевый, Т4 красный.\n\n" +
                    "ЛКМ по слоту с предметом — снять (предмет упадёт рядом сундучком).";
         string t = def.BonusesText();
-        return def.displayName + " (тир " + (int)def.tier + ")\n\n" + (string.IsNullOrEmpty(t) ? "Нет статов." : t) +
+        // ОБНОВЛЕНИЕ 49: у секретных предметов вместо тира — тег «секретный»
+        string tag = def.tier == EquipmentDatabase.Tier.Secret ? "секретный" : "тир " + (int)def.tier;
+        return def.displayName + " (" + tag + ")\n\n" + (string.IsNullOrEmpty(t) ? "Нет статов." : t) +
                "\n\nЛКМ по слоту — снять предмет.";
     }
 
