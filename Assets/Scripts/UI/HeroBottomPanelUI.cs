@@ -15,8 +15,9 @@ using UnityEngine.EventSystems;
 ///   - подсказка «жми +» на неизученном навыке (когда его уже можно учить),
 ///   - оранжевый "+" когда навык можно прокачать (клик по "+" изучает следующий уровень).
 ///
-///   - АТРИБУТЫ (в контейнере после скиллов): Сила, Живучесть, Выносливость, Ловкость,
-///     Мудрость, Сила воли — 6 живых строк, читаются прямо из HeroStats ПОСЛЕ всех дельт
+///   - АТРИБУТЫ (в контейнере после скиллов, Обновление 47): ДВЕ колонки по 3 атрибута —
+///     левая: Сила, Живучесть, Выносливость; правая: Ловкость, Мудрость, Сила воли;
+///     читаются прямо из HeroStats ПОСЛЕ всех дельт
 ///     (шмот + «+»-очки + уники), обновляются 5 раз/сек;
 ///   - ХАРАКТЕРИСТИКИ: 9 живых строк вынесены в ОТДЕЛЬНЫЙ БАР слева снизу (HeroCharPanel_Root), 5 раз/сек;
 ///   - порядок слотов шмота: уникальный артефакт «М» → уникальное снаряжение «Щ» → 6 обычных;
@@ -89,7 +90,10 @@ public class HeroBottomPanelUI : MonoBehaviour
     private bool skillSetApplied = false; // набор героя уже подсосан в кнопки
     private string heroIconId = "Andron"; // ид героя для папки иконок prefabHeroesPlayer/<id>/icon
 
-    private static readonly string[] AttrNames = { "Сила", "Живучесть", "Выносливость", "Ловкость", "Мудрость", "Сила воли" };
+    // Обновление 47: атрибуты в ДВУХ колонках по 3. attrValueTexts — единый массив на 6 значений:
+    // 0..2 — левая колонка, 3..5 — правая (порядок обновления в RefreshInfo не меняется).
+    private static readonly string[] AttrNamesLeft  = { "Сила", "Живучесть", "Выносливость" };
+    private static readonly string[] AttrNamesRight = { "Ловкость", "Мудрость", "Сила воли" };
     private static readonly string[] CharNames =
     {
         "Здоровье", "Реген. здоровья", "Атака", "Скор. атаки", "Дальн. атаки",
@@ -211,9 +215,12 @@ public class HeroBottomPanelUI : MonoBehaviour
         float skillsWidth = 5 * skillSize + 4 * skillGap;              // блок скиллов (5 кнопок)
         float slotsWidth = totalSlots * slotSize + (totalSlots - 1) * slotGap;
         float attrX = 10f + skillsWidth + sectionGap;
-        float slotX0 = attrX + colWidth + sectionGap;
+        // Обновление 47: блок АТРИБУТЫ — две колонки по 3 строки; ширина блока = 2 × colWidth + зазор
+        const float attrColGap = 12f;
+        float attrBlockW = colWidth * 2f + attrColGap;
+        float slotX0 = attrX + attrBlockW + sectionGap;
         float containerW = slotX0 + slotsWidth + 10f;
-        float containerH = 8f + (20f + 6 * rowHeight) + 8f;            // по блоку АТРИБУТЫ (6 строк + заголовок)
+        float containerH = 8f + (20f + 3 * rowHeight) + 8f;            // по блоку АТРИБУТЫ (3 строки + заголовок в колонке)
 
         var contGO = new GameObject("HeroBottomPanel_Container", typeof(RectTransform));
         var contRect = (RectTransform)contGO.transform;
@@ -246,9 +253,17 @@ public class HeroBottomPanelUI : MonoBehaviour
             skillButtons[i] = CreateSkillButton(contRect, i, skillsData[i]);
         }
 
-        // 2) АТРИБУТЫ — живые цифры сразу после скиллов (Сила … Сила воли, 5 раз/сек)
-        attrValueTexts = CreateStatColumn(contRect, "АТРИБУТЫ", AttrNames,
+        // 2) АТРИБУТЫ — две колонки по 3 атрибута (Обновление 47), живые цифры 5 раз/сек:
+        //    левая: Сила, Живучесть, Выносливость; правая: Ловкость, Мудрость, Сила воли
+        var attrLeft = CreateStatColumn(contRect, "АТРИБУТЫ", AttrNamesLeft,
             new Vector2(attrX, -8f), colWidth);
+        // у правой колонки заголовок пустой — общий заголовок «АТРИБУТЫ» один,
+        // а строки колонок выровнены по высоте за счёт пустой шапки (20f)
+        var attrRight = CreateStatColumn(contRect, "", AttrNamesRight,
+            new Vector2(attrX + colWidth + attrColGap, -8f), colWidth);
+        attrValueTexts = new Text[6];
+        attrLeft.CopyTo(attrValueTexts, 0);
+        attrRight.CopyTo(attrValueTexts, 3);
 
         // 3..5) шмот по порядку: уникальный артефакт «М» → уникальный шмот «Щ» → 6 обычных
         slotBottoms = new Image[totalSlots];
