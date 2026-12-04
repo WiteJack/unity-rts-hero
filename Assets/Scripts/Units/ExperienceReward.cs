@@ -11,6 +11,10 @@ using UnityEngine;
 ///   игрок, союзник или башня.
 ///
 /// Смерть отслеживается через флаг UnitStats.isDead (опрос в Update) — UnitStats не меняем.
+/// ОБНОВЛЕНИЕ 50 (фикс): нейтралы (волки) возрождаются ТЕМ ЖЕ объектом
+/// (NeutralFactionTag.RespawnRoutine сбрасывает isDead/HP/коллайдеры) — поэтому награда
+/// «одноразовой» быть не должно: пока моб жив, готовность к выдаче восстанавливается,
+/// и опыт даётся за КАЖДОЕ убийство, а не один раз за жизнь объекта.
 /// </summary>
 public class ExperienceReward : MonoBehaviour
 {
@@ -35,12 +39,25 @@ public class ExperienceReward : MonoBehaviour
 
     void Update()
     {
+        if (myStats == null) return;
+
+        // ОБНОВЛЕНИЕ 50 (фикс «опыт за волков только один раз»): нейтралы возрождаются
+        // ТЕМ ЖЕ объектом (NeutralFactionTag.RespawnRoutine сбрасывает isDead=false, HP,
+        // коллайдеры), а старый код навсегда ставил granted=true и выключался (enabled=false) —
+        // после первого убийства объект больше никогда не давал опыт.
+        // Теперь: пока моб ЖИВ — готовность к выдаче восстанавливается, опыт приходит
+        // за КАЖДОЕ убийство. Двойной выдачи нет: granted ставится ДО раздачи опыта.
+        if (!myStats.isDead)
+        {
+            granted = false;
+            return;
+        }
+
         if (granted) return;
-        if (myStats == null || !myStats.isDead) return;
 
         granted = true;
         GrantAreaXP();
-        enabled = false; // отработали — выключаемся
+        // ВЫКЛЮЧЕНИЕ УБРАНО: компонент должен пережить возрождение объекта
     }
 
     /// <summary>Раздаёт опыт всем героям в радиусе xpRange от места смерти моба.</summary>
