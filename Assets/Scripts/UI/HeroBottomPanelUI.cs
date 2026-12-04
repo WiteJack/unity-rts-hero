@@ -15,9 +15,10 @@ using UnityEngine.EventSystems;
 ///   - подсказка «жми +» на неизученном навыке (когда его уже можно учить),
 ///   - оранжевый "+" когда навык можно прокачать (клик по "+" изучает следующий уровень).
 ///
-///   - АТРИБУТЫ (в контейнере после скиллов, Обновление 47): ДВЕ колонки по 3 атрибута —
+///   - АТРИБУТЫ (в контейнере после скиллов, Обновления 47–48): ДВЕ колонки по 3 атрибута —
 ///     левая: Сила, Живучесть, Выносливость; правая: Ловкость, Мудрость, Сила воли;
-///     читаются прямо из HeroStats ПОСЛЕ всех дельт
+///     БЕЗ заголовка, читаются прямо из HeroStats ПОСЛЕ всех дельт;
+///     при наведении на строку — тултип с описанием эффекта каждого очка
 ///     (шмот + «+»-очки + уники), обновляются 5 раз/сек;
 ///   - ХАРАКТЕРИСТИКИ: 9 живых строк вынесены в ОТДЕЛЬНЫЙ БАР слева снизу (HeroCharPanel_Root), 5 раз/сек;
 ///   - порядок слотов шмота: уникальный артефакт «М» → уникальное снаряжение «Щ» → 6 обычных;
@@ -94,6 +95,20 @@ public class HeroBottomPanelUI : MonoBehaviour
     // 0..2 — левая колонка, 3..5 — правая (порядок обновления в RefreshInfo не меняется).
     private static readonly string[] AttrNamesLeft  = { "Сила", "Живучесть", "Выносливость" };
     private static readonly string[] AttrNamesRight = { "Ловкость", "Мудрость", "Сила воли" };
+
+    // Обновление 48: описания для тултипов атрибутов (эффект ОДНОГО очка — по факту кода HeroStats).
+    private static readonly string[] AttrTipsLeft =
+    {
+        "Каждое очко: +5 к урону атаки.",
+        "Каждое очко: +25 к максимальному здоровью и +0.1 к защите.",
+        "Каждое очко: +0.5 к регену здоровья/сек и +0.1 к защите."
+    };
+    private static readonly string[] AttrTipsRight =
+    {
+        "Каждое очко: +0.05 к скорости атаки (ударов/сек).\nИзбыток сверх капа 4.0/сек даёт +0.5% к шансу крита за очко.",
+        "Каждое очко: +15 к максимальной мане.",
+        "Каждое очко: +0.05 к скорости атаки и +0.5 к регену маны/сек.\nИзбыток скорости атаки сверх капа 4.0/сек даёт +0.5% к шансу крита за очко."
+    };
     private static readonly string[] CharNames =
     {
         "Здоровье", "Реген. здоровья", "Атака", "Скор. атаки", "Дальн. атаки",
@@ -220,7 +235,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         float attrBlockW = colWidth * 2f + attrColGap;
         float slotX0 = attrX + attrBlockW + sectionGap;
         float containerW = slotX0 + slotsWidth + 10f;
-        float containerH = 8f + (20f + 3 * rowHeight) + 8f;            // по блоку АТРИБУТЫ (3 строки + заголовок в колонке)
+        float containerH = 8f + 3 * rowHeight + 8f;                    // по блоку АТРИБУТЫ (3 строки, без заголовка — Обновление 48)
 
         var contGO = new GameObject("HeroBottomPanel_Container", typeof(RectTransform));
         var contRect = (RectTransform)contGO.transform;
@@ -253,14 +268,13 @@ public class HeroBottomPanelUI : MonoBehaviour
             skillButtons[i] = CreateSkillButton(contRect, i, skillsData[i]);
         }
 
-        // 2) АТРИБУТЫ — две колонки по 3 атрибута (Обновление 47), живые цифры 5 раз/сек:
-        //    левая: Сила, Живучесть, Выносливость; правая: Ловкость, Мудрость, Сила воли
-        var attrLeft = CreateStatColumn(contRect, "АТРИБУТЫ", AttrNamesLeft,
-            new Vector2(attrX, -8f), colWidth);
-        // у правой колонки заголовок пустой — общий заголовок «АТРИБУТЫ» один,
-        // а строки колонок выровнены по высоте за счёт пустой шапки (20f)
+        // 2) АТРИБУТЫ — две колонки по 3 атрибута, живые цифры 5 раз/сек (Обновления 47–48):
+        //    левая: Сила, Живучесть, Выносливость; правая: Ловкость, Мудрость, Сила воли.
+        //    Заголовок «АТРИБУТЫ» убран по просьбе владельца; на строках — тултипы с описанием эффекта очка.
+        var attrLeft = CreateStatColumn(contRect, "", AttrNamesLeft,
+            new Vector2(attrX, -8f), colWidth, AttrTipsLeft);
         var attrRight = CreateStatColumn(contRect, "", AttrNamesRight,
-            new Vector2(attrX + colWidth + attrColGap, -8f), colWidth);
+            new Vector2(attrX + colWidth + attrColGap, -8f), colWidth, AttrTipsRight);
         attrValueTexts = new Text[6];
         attrLeft.CopyTo(attrValueTexts, 0);
         attrRight.CopyTo(attrValueTexts, 3);
@@ -313,30 +327,38 @@ public class HeroBottomPanelUI : MonoBehaviour
             new Vector2(10f, -10f), colWidth);
     }
 
-    /// <summary>Колонка живых цифр: заголовок + строки «имя … значение». Возвращает тексты значений.</summary>
+    /// <summary>
+    /// Колонка живых цифр: заголовок (пустой = без шапки) + строки «имя … значение».
+    /// rowTooltips (Обновление 48): описания строк для тултипов при наведении (null = без тултипов).
+    /// Возвращает тексты значений.
+    /// </summary>
     private Text[] CreateStatColumn(RectTransform parent, string header, string[] names,
-                                    Vector2 anchorPos, float width)
+                                    Vector2 anchorPos, float width, string[] rowTooltips = null)
     {
-        var colGO = new GameObject("Col_" + header, typeof(RectTransform));
+        float headH = string.IsNullOrEmpty(header) ? 0f : 20f;
+        var colGO = new GameObject("Col_" + (string.IsNullOrEmpty(header) ? "БезЗаголовка" : header), typeof(RectTransform));
         var colRect = (RectTransform)colGO.transform;
         colRect.SetParent(parent, false);
         colRect.anchorMin = new Vector2(0f, 1f);
         colRect.anchorMax = new Vector2(0f, 1f);
         colRect.pivot = new Vector2(0f, 1f);
         colRect.anchoredPosition = anchorPos;
-        colRect.sizeDelta = new Vector2(width, 20f + rowHeight * names.Length);
+        colRect.sizeDelta = new Vector2(width, headH + rowHeight * names.Length);
 
-        // заголовок
-        var head = CreateLabel(colRect, "Header", infoFontSize + 1);
-        head.alignment = TextAnchor.MiddleLeft;
-        head.color = headerColor;
-        head.fontStyle = FontStyle.Bold;
-        head.text = header;
-        head.rectTransform.anchorMin = new Vector2(0f, 1f);
-        head.rectTransform.anchorMax = new Vector2(1f, 1f);
-        head.rectTransform.pivot = new Vector2(0f, 1f);
-        head.rectTransform.anchoredPosition = new Vector2(4f, 0f);
-        head.rectTransform.sizeDelta = new Vector2(0f, 20f);
+        // заголовок (Обновление 48: пустой заголовок — шапки нет, строки начинаются с верха колонки)
+        if (!string.IsNullOrEmpty(header))
+        {
+            var head = CreateLabel(colRect, "Header", infoFontSize + 1);
+            head.alignment = TextAnchor.MiddleLeft;
+            head.color = headerColor;
+            head.fontStyle = FontStyle.Bold;
+            head.text = header;
+            head.rectTransform.anchorMin = new Vector2(0f, 1f);
+            head.rectTransform.anchorMax = new Vector2(1f, 1f);
+            head.rectTransform.pivot = new Vector2(0f, 1f);
+            head.rectTransform.anchoredPosition = new Vector2(4f, 0f);
+            head.rectTransform.sizeDelta = new Vector2(0f, 20f);
+        }
 
         // строки «имя … значение»
         var values = new Text[names.Length];
@@ -348,7 +370,7 @@ public class HeroBottomPanelUI : MonoBehaviour
             rowRect.anchorMin = new Vector2(0f, 1f);
             rowRect.anchorMax = new Vector2(1f, 1f);
             rowRect.pivot = new Vector2(0f, 1f);
-            rowRect.anchoredPosition = new Vector2(0f, -20f - i * rowHeight);
+            rowRect.anchoredPosition = new Vector2(0f, -headH - i * rowHeight);
             rowRect.sizeDelta = new Vector2(0f, rowHeight);
 
             var n = CreateLabel(rowRect, "Name", infoFontSize);
@@ -370,6 +392,20 @@ public class HeroBottomPanelUI : MonoBehaviour
             v.rectTransform.pivot = new Vector2(1f, 0f);
             v.rectTransform.anchoredPosition = new Vector2(-8f, 1f);
             v.rectTransform.sizeDelta = new Vector2(width * 0.5f, 0f);
+
+            // Обновление 48: тултип-описание строки (эффект атрибута). Прозрачная Image с raycastTarget
+            // ловит pointer-события на всей строке; наведение 0.2 с — как у скиллов и слотов шмота.
+            if (rowTooltips != null && i < rowTooltips.Length && !string.IsNullOrEmpty(rowTooltips[i]))
+            {
+                var hoverBg = rowGO.AddComponent<Image>();
+                hoverBg.sprite = WhiteSprite;
+                hoverBg.color = new Color(0f, 0f, 0f, 0f);
+                hoverBg.raycastTarget = true;
+                var hover = rowGO.AddComponent<TooltipHover>();
+                int idx = i; // локальная копия для замыкания лямбд
+                hover.TitleFn = () => names[idx];
+                hover.BodyFn = () => rowTooltips[idx];
+            }
 
             values[i] = v;
         }
