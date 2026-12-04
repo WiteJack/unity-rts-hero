@@ -14,6 +14,9 @@ public static class IconLibrary
 {
     private const string SharedFolder = "Icons/"; // общая папка (fallback) внутри Assets/Resources
     private const string EquipFolder = "item/Normal/"; // иконки снаряжения (Обновление 43, папка владельца)
+    // ОБНОВЛЕНИЕ 49а: секретный шмот хранится ОТДЕЛЬНО от Normal — решением владельца
+    // в Normal лежит обычный шмот (синтез/трансмутация), секреты туда не попадают
+    private const string SecretEquipFolder = "item/Secret/";
 
     private static readonly Dictionary<string, Sprite> _cache = new Dictionary<string, Sprite>();
 
@@ -60,5 +63,15 @@ public static class IconLibrary
     public static Sprite GetEquipmentIcon(int itemId)
     {
         return LoadFrom(EquipFolder, "item_" + itemId);
+    }
+
+    /// <summary>
+    /// ОБНОВЛЕНИЕ 49а: иконка СЕКРЕТНОГО предмета — Assets/Resources/item/Secret/item_&lt;id&gt;_256.png
+    /// (запасной размер _64). Папка Secret отдельна от Normal: в Normal лежит обычный шмот
+    /// (синтез/трансмутация), секреты туда не попадают (решение владельца).
+    /// </summary>
+    public static Sprite GetSecretEquipmentIcon(int itemId)
+    {
+        return LoadFrom(SecretEquipFolder, "item_" + itemId);
     }
 }

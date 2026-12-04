@@ -450,7 +450,11 @@ public static class EquipmentDatabase
         int iconsLoaded = 0;
         foreach (var def in all)
         {
-            def.icon = IconLibrary.GetEquipmentIcon(def.id);
+            // ОБНОВЛЕНИЕ 49а: секретные предметы (тег Secret) грузят иконки из item/Secret,
+            // обычные — из item/Normal (как и раньше)
+            def.icon = def.tier == Tier.Secret
+                ? IconLibrary.GetSecretEquipmentIcon(def.id)
+                : IconLibrary.GetEquipmentIcon(def.id);
             if (def.icon != null) iconsLoaded++;
         }
         Debug.Log("[EQ] EquipmentDatabase: иконки снаряжения " + iconsLoaded + "/" + all.Count +
