@@ -285,6 +285,15 @@ public class HeroMovement : MonoBehaviour
         }
     }
 
+    // ОБНОВЛЕНИЕ 54: сброс текущего приказа — вызывает HeroRespawn.RespawnNow().
+    // Если герой погиб посреди приказа, после возрождения он не должен «добегать» старый маршрут.
+    public void ResetOrder()
+    {
+        clickedTarget = null;
+        attackingClickedTarget = false;
+        isMovingByOrder = false;
+    }
+
     private IEnumerator FlashEnemyWhite(Transform enemy)
     {
         if (enemy == null) yield break;

@@ -25,6 +25,10 @@ public class BattleAI : MonoBehaviour
     public static float defaultRangedHitDistance = -1f;
     [Tooltip("Писать в консоль причину каждого отменённого удара (диагностика «не бьёт»).")]
     public bool logMissedHits = false;
+
+    [Header("Производительность (Обновление 54)")]
+    [Tooltip("Раз в сколько секунд юнит пересканирует цели, когда своей нет (0.3 по умолчанию). Раньше скан шёл КАЖДЫЙ кадр у КАЖДОГО юнита с аллокацией массива — при сотнях юнитов к середине игры это просаживало FPS и вызывало подвисания.")]
+    [Min(0.05f)] public float retargetInterval = 0.3f;
     [HideInInspector] public bool attackSuppressed = false; // ОБНОВЛЕНИЕ 28 (A1): когда true — обычные автоатаки гасятся (Ярость короля бьёт сама)
 
     private Transform currentTarget;
@@ -39,6 +43,9 @@ public class BattleAI : MonoBehaviour
     // ОБНОВЛЕНИЕ 53: поводок нейтрала — без него волк гнался за героем через всю карту, убивал его у базы
     // и оставался стоять там же (своей цели нейтрал больше не находил — он воюет ТОЛЬКО с героем).
     private NeutralFactionTag neutralTag;
+    // ОБНОВЛЕНИЕ 54: буфер скана целей (общий, использование синхронное — безопасно) + таймер перезахвата
+    private static readonly Collider[] scanBuffer = new Collider[64];
+    private float nextScanTime;
 
     // ОБНОВЛЕНИЕ 28 (A1): перехватчики кадра удара (например, волна Ярости короля)
     private System.Collections.Generic.List<IAttackHitInterceptor> interceptors = new System.Collections.Generic.List<IAttackHitInterceptor>();
@@ -92,10 +99,22 @@ public class BattleAI : MonoBehaviour
             return;
         }
 
-        if (currentTarget == null || IsTargetDead(currentTarget) || Vector3.Distance(transform.position, currentTarget.position) > scanRadius)
+        // ОБНОВЛЕНИЕ 54: перезахват цели НЕ каждый кадр, а раз в retargetInterval —
+        // скан радиуса 15 у КАЖДОГО юнита в КАЖДОМ кадре (с аллокацией массива) просаживал FPS
+        // к середине игры. Потеря цели теперь замечается в пределах 0.3 с — на бой не влияет.
+        if (Time.time >= nextScanTime &&
+            (currentTarget == null || IsTargetDead(currentTarget) || Vector3.Distance(transform.position, currentTarget.position) > scanRadius))
         {
+            nextScanTime = Time.time + retargetInterval;
             currentTarget = FindNearestValidTarget();
             if (currentTarget == null && agent != null) agent.updateRotation = true;
+        }
+        else if (currentTarget == null)
+        {
+            // пока скан «на паузе», пробуем дешёвый поиск врага прямо в радиусе атаки —
+            // герой после подбегания к кликнутому врагу начинает бить без задержки
+            Transform nearEnemy = FindEnemyInAttackRange();
+            if (nearEnemy != null) currentTarget = nearEnemy;
         }
 
         // ОБНОВЛЕНИЕ 53 (поводок нейтрала): раньше нейтрал гнался за героем через всю карту (никто не ограничивал),
@@ -116,7 +135,8 @@ public class BattleAI : MonoBehaviour
             {
                 if (homeDist > 1f)
                 {
-                    if (agent != null && agent.isOnNavMesh)
+                    // ОБНОВЛЕНИЕ 54: путь домой строим ОДИН раз (когда пути нет), а не каждый кадр
+                    if (agent != null && agent.isOnNavMesh && !agent.hasPath && !agent.pathPending)
                     {
                         agent.updateRotation = true;
                         agent.SetDestination(neutralTag.SpawnPosition);
@@ -353,13 +373,16 @@ public class BattleAI : MonoBehaviour
 
     private Transform FindNearestValidTarget()
     {
-        Collider[] hitColliders = Physics.OverlapSphere(transform.position, scanRadius);
+        // ОБНОВЛЕНИЕ 54: OverlapSphereNonAlloc со статическим буфером — раньше КАЖДЫЙ вызов
+        // аллоцировал массив (сотни аллокаций в кадр при толпе) → сборки мусора → подвисания.
+        int hitCount = Physics.OverlapSphereNonAlloc(transform.position, scanRadius, scanBuffer);
         Transform bestTarget = null;
         float closestDistance = Mathf.Infinity;
 
-        foreach (var col in hitColliders)
+        for (int i = 0; i < hitCount; i++)
         {
-            if (col.gameObject == this.gameObject) continue;
+            var col = scanBuffer[i];
+            if (col == null || col.gameObject == this.gameObject) continue;
 
             var targetHero = col.GetComponent<HeroStats>();
             if (targetHero == null) targetHero = col.GetComponentInParent<HeroStats>();

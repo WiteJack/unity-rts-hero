@@ -11,6 +11,10 @@ public class CombatRangeStopper : MonoBehaviour
     private NavMeshAgent agent;
     private HeroMovement heroMovement;
     private int myLayer;
+    // ОБНОВЛЕНИЕ 54: общий буфер для OverlapSphereNonAlloc (использование синхронное — безопасно),
+    // раньше КАЖДЫЙ юнит КАЖДЫЙ кадр аллоцировал массив в LateUpdate — при сотнях юнитов это
+    // давало сотни аллокаций в кадр и подвисания к середине игры.
+    private static readonly Collider[] stopBuffer = new Collider[32];
 
     void Start()
     {
@@ -34,6 +38,11 @@ public class CombatRangeStopper : MonoBehaviour
     {
         if (battleAI == null || agent == null || !agent.isOnNavMesh) return;
 
+        // ОБНОВЛЕНИЕ 54 (производительность): стоящему юниту нечего останавливать — пропускаем
+        // скан целиком. Юнит в бою уже остановлен BattleAI (ResetPath + velocity=0), идущий юнит
+        // имеет путь или скорость — для них проверка ниже выполняется как раньше.
+        if (!agent.hasPath && !agent.pathPending && agent.velocity.sqrMagnitude < 0.0001f) return;
+
         // Если игрок приказал герою бежать — восстанавливаем маршрут, даже если BattleAI успел сделать ResetPath()!
         if (heroMovement != null && heroMovement.isMovingByOrder)
         {
@@ -47,11 +56,13 @@ public class CombatRangeStopper : MonoBehaviour
         }
 
         float stopDistance = Mathf.Max(0.1f, battleAI.attackRange - stopInsideMargin);
-        Collider[] hits = Physics.OverlapSphere(transform.position, battleAI.attackRange + 1f);
+        // ОБНОВЛЕНИЕ 54: OverlapSphereNonAlloc со статическим буфером — без аллокаций в кадре
+        int hitCount = Physics.OverlapSphereNonAlloc(transform.position, battleAI.attackRange + 1f, stopBuffer);
 
-        foreach (var col in hits)
+        for (int i = 0; i < hitCount; i++)
         {
-            if (col.gameObject == this.gameObject) continue;
+            var col = stopBuffer[i];
+            if (col == null || col.gameObject == this.gameObject) continue;
             if (!IsValidEnemyLayer(col.gameObject.layer)) continue;
 
             var hero = col.GetComponentInParent<HeroStats>();
