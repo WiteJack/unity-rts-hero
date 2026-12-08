@@ -36,6 +36,9 @@ public class BattleAI : MonoBehaviour
 
     private HeroStats myHeroStats;
     private UnitStats myUnitStats;
+    // ОБНОВЛЕНИЕ 53: поводок нейтрала — без него волк гнался за героем через всю карту, убивал его у базы
+    // и оставался стоять там же (своей цели нейтрал больше не находил — он воюет ТОЛЬКО с героем).
+    private NeutralFactionTag neutralTag;
 
     // ОБНОВЛЕНИЕ 28 (A1): перехватчики кадра удара (например, волна Ярости короля)
     private System.Collections.Generic.List<IAttackHitInterceptor> interceptors = new System.Collections.Generic.List<IAttackHitInterceptor>();
@@ -58,6 +61,10 @@ public class BattleAI : MonoBehaviour
         if (myUnitStats == null) myUnitStats = GetComponentInParent<UnitStats>();
 
         myLayer = gameObject.layer;
+
+        // ОБНОВЛЕНИЕ 53: компонент-нейтрал (если есть) — включает поводок в Update
+        neutralTag = GetComponent<NeutralFactionTag>();
+        if (neutralTag == null) neutralTag = GetComponentInParent<NeutralFactionTag>();
 
         // ОБНОВЛЕНИЕ 28: дальник или ближник (для лимита дальности) + сбор перехватчиков удара
         hasShooter = GetComponent<ShooterProjectileAttack>() != null;
@@ -89,6 +96,38 @@ public class BattleAI : MonoBehaviour
         {
             currentTarget = FindNearestValidTarget();
             if (currentTarget == null && agent != null) agent.updateRotation = true;
+        }
+
+        // ОБНОВЛЕНИЕ 53 (поводок нейтрала): раньше нейтрал гнался за героем через всю карту (никто не ограничивал),
+        // а убив его — навсегда оставался там, где догнал (своей цели больше нет, а «идти домой» он не умел).
+        // Теперь: ушёл дальше leashRadius от своей точки спавна — срывает погоню и возвращается домой;
+        // дома останавливается и стоит как вкопанный до следующего появления героя в scanRadius.
+        if (neutralTag != null)
+        {
+            float homeDist = Vector3.Distance(transform.position, neutralTag.SpawnPosition);
+
+            if (currentTarget != null && homeDist > neutralTag.leashRadius)
+            {
+                currentTarget = null; // срыв погони — слишком далеко от дома
+                if (agent != null) agent.updateRotation = true;
+            }
+
+            if (currentTarget == null)
+            {
+                if (homeDist > 1f)
+                {
+                    if (agent != null && agent.isOnNavMesh)
+                    {
+                        agent.updateRotation = true;
+                        agent.SetDestination(neutralTag.SpawnPosition);
+                    }
+                }
+                else if (agent != null && agent.isOnNavMesh && agent.hasPath)
+                {
+                    agent.ResetPath(); // дома — стоим
+                }
+                return;
+            }
         }
 
         if (currentTarget != null)

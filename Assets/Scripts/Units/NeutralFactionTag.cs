@@ -50,6 +50,10 @@ public class NeutralFactionTag : MonoBehaviour
     [Tooltip("Сколько секунд труп лежит на месте перед тем, как моделька спрячется до респавна")]
     public float hideCorpseDelay = 10f;
 
+    [Header("Поводок (Обновление 53)")]
+    [Tooltip("Максимальная погоня от СВОЕЙ точки спавна, м. Дальше — нейтрал срывает цель и возвращается домой (больше scanRadius у BattleAI, иначе будет дёргаться; по умолчанию 20 при скане 15).")]
+    [Min(1f)] public float leashRadius = 20f;
+
     [Header("Дроп при смерти")]
     [Tooltip("Выдавать герою золото за убийство (нейтралов убивает только герой — союзники с ними не воюют)")]
     public bool dropGold = true;
@@ -73,6 +77,9 @@ public class NeutralFactionTag : MonoBehaviour
     private UnitStats stats;
     private Vector3 baseSpawnPos;
     private Quaternion baseSpawnRot;
+
+    /// <summary>Точка спавна нейтрала (где он был расставлен) — доступна BattleAI для поводка (Обновление 53).</summary>
+    public Vector3 SpawnPosition { get { return baseSpawnPos; } }
     private bool deathHandled = false;
     private Renderer[] hiddenRenderers;
     private Collider[] hiddenColliders;
