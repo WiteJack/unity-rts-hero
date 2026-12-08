@@ -118,8 +118,11 @@ public class BattleAI : MonoBehaviour
                         attackCooldown = 1f / currentSpeed; 
                         nextAttackTime = Time.time + attackCooldown;
 
-                        if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * baseAttackClipLength);
+                        // ОБНОВЛЕНИЕ 52: множитель ставим ПОСЛЕ PlayAttackAnimation —
+                        // PlayAttackAnimation у HeroStats сам перезаписывает AttackSpeedMult,
+                        // поэтому установка ДО вызова терялась (порядок как в AndronSkills.CastSkill).
                         myHeroStats.PlayAttackAnimation();
+                        if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * baseAttackClipLength);
                     }
                     // МОБ/ЗОМБИ: Фиксированная скорость + синхронизация анимации
                     else if (myUnitStats != null)
@@ -128,13 +131,28 @@ public class BattleAI : MonoBehaviour
                         attackCooldown = 1f / currentSpeed; 
                         nextAttackTime = Time.time + attackCooldown;
 
-                        if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * baseAttackClipLength);
+                        // ОБНОВЛЕНИЕ 52: множитель ставим ПОСЛЕ PlayAttackAnimation —
+                        // иначе UnitStats.PlayAttackAnimation перезаписывает его attackSpeed'ом
+                        // и синхронизация анимации с кулдауном не работала (порядок как в AndronSkills.CastSkill).
                         myUnitStats.PlayAttackAnimation();
+                        if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * baseAttackClipLength);
                     }
                 }
             }
             else
             {
+                // ОБНОВЛЕНИЕ 52 (фикс «окружили, но не атакуют»): в толпе currentTarget мог закрепиться за
+                // врагом ДАЛЬШЕ attackRange, а CombatRangeStopper держит юнита на месте, потому что в
+                // stopDistance стоит ДРУГОЙ враг. Юнит замирал навсегда: currentTarget жив и в scanRadius —
+                // перезахват не срабатывал, а идти к своей цели мешал стоппер. Теперь, если своя цель
+                // вне радиуса атаки, ищем врага прямо в радиусе атаки и переключаемся на него.
+                Transform closeEnemy = FindEnemyInAttackRange();
+                if (closeEnemy != null)
+                {
+                    currentTarget = closeEnemy;
+                    return; // враг в радиусе атаки — удар начнётся со следующего кадра
+                }
+
                 if (agent != null && agent.isOnNavMesh)
                 {
                     agent.updateRotation = true; 
@@ -246,6 +264,54 @@ public class BattleAI : MonoBehaviour
         return true;
     }
 
+    // ОБНОВЛЕНИЕ 52: общий буфер для быстрого поиска врага в радиусе атаки (без аллокаций в кадре,
+    // важно при 500 юнитов — проверка выполняется каждый кадр для каждого юнита вне радиуса атаки).
+    private static readonly Collider[] closeRangeBuffer = new Collider[24];
+
+    /// <summary>ОБНОВЛЕНИЕ 52: быстрый поиск ближайшего живого врага В РАДИУСЕ АТАКИ. null — никого.</summary>
+    private Transform FindEnemyInAttackRange()
+    {
+        int count = Physics.OverlapSphereNonAlloc(transform.position, attackRange, closeRangeBuffer);
+        Transform bestTarget = null;
+        float closestDistance = Mathf.Infinity;
+
+        for (int i = 0; i < count; i++)
+        {
+            var col = closeRangeBuffer[i];
+            if (col == null || col.gameObject == this.gameObject) continue;
+
+            var targetHero = col.GetComponent<HeroStats>();
+            if (targetHero == null) targetHero = col.GetComponentInParent<HeroStats>();
+
+            var targetUnit = col.GetComponent<UnitStats>();
+            if (targetUnit == null) targetUnit = col.GetComponentInParent<UnitStats>();
+
+            if (targetHero == null && targetUnit == null) continue;
+            if (targetHero != null && targetHero.isDead) continue;
+            if (targetUnit != null && targetUnit.isDead) continue;
+
+            if (!AreEnemies(col.gameObject.layer)) continue;
+
+            float distance = Vector3.Distance(transform.position, col.transform.position);
+            if (distance <= attackRange && distance < closestDistance)
+            {
+                closestDistance = distance;
+                bestTarget = col.transform;
+            }
+        }
+        return bestTarget;
+    }
+
+    /// <summary>ОБНОВЛЕНИЕ 52: проверка враждебности по слоям (6=PLAYER, 7=ALLIES, 8=NEUTRAL, 9=ENEMY) — общая для всех поисков целей.</summary>
+    private bool AreEnemies(int targetLayer)
+    {
+        if (myLayer == 6) return (targetLayer == 9 || targetLayer == 8);
+        if (myLayer == 7) return (targetLayer == 9);
+        if (myLayer == 8) return (targetLayer == 6);
+        if (myLayer == 9) return (targetLayer == 6 || targetLayer == 7);
+        return false;
+    }
+
     private Transform FindNearestValidTarget()
     {
         Collider[] hitColliders = Physics.OverlapSphere(transform.position, scanRadius);
@@ -266,27 +332,9 @@ public class BattleAI : MonoBehaviour
             if (targetHero != null && targetHero.isDead) continue;
             if (targetUnit != null && targetUnit.isDead) continue;
 
-            int targetLayer = col.gameObject.layer;
-            bool isValidEnemy = false;
-
-            if (myLayer == 6) // PLAYER
-            {
-                if (targetLayer == 9 || targetLayer == 8) isValidEnemy = true;
-            }
-            else if (myLayer == 7) // ALLIES
-            {
-                if (targetLayer == 9) isValidEnemy = true;
-            }
-            else if (myLayer == 8) // NEUTRAL
-            {
-                if (targetLayer == 6) isValidEnemy = true;
-            }
-            else if (myLayer == 9) // ENEMY
-            {
-                if (targetLayer == 6 || targetLayer == 7) isValidEnemy = true;
-            }
-
-            if (isValidEnemy)
+            // ОБНОВЛЕНИЕ 52: проверка враждебности по слоям вынесена в AreEnemies()
+            // (общая с FindEnemyInAttackRange — раньше логика дублировалась).
+            if (AreEnemies(col.gameObject.layer))
             {
                 float distance = Vector3.Distance(transform.position, col.transform.position);
                 if (distance < closestDistance)
