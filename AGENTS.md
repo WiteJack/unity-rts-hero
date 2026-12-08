@@ -216,6 +216,23 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
    - *Мета-уровень игрока*: копится от мета-уровней персонажа — 1 мета-уровень персонажа = 1 опыт мета-уровня игрока; формула та же (ур. N = N × 10 опыта, до 1000 уровня).
    - ПАМЯТКА ДЛЯ РЕАЛИЗАЦИИ: в проекте уже есть заготовки мета-прокачки — `HeroLevelAttributeRoller` (поля metaLevels/ApplyMetaLevels, тестовое ContextMenu) и `AndronUniqueEquipment.metaLevel` (уники качаются с меты 5..100, артефакт с 10). Перед кодом уточнить у владельца: новая система ЗАМЕНЯЕТ заготовки или живёт параллельно; ничего из них не сломать.
 
+## Обновление 51 — фикс фиолетовых шейдеров в билде + обводки волков (2026-12-04, коммит `19ddb88`)
+
+Симптомы владельца: в СКОМПИЛИРОВАННОМ билде после скиллов — фиолетовые/розовые ПЛОСКИЕ КВАДРАТЫ на земле («нету анимации скилов») и пропали обводки волков. В редакторе всё работало.
+
+Диагноз: рантайм-материалы создавались через `Shader.Find("Universal Render Pipeline/Unlit")`. В редакторе Shader.Find находит любой шейдер проекта, а в билде Unity вырезает (стриппинг) шейдеры, на которые нет ссылок из ассетов и которых нет в Always Included Shaders → Shader.Find возвращал null → fallback'и на Built-in шейдеры («Unlit/Color», «Legacy Shaders/Diffuse», «Standard»), несовместимые с URP → магента. TierOutline.shader (Assets/Shaders/) тоже вырезался → обводки волков в билде отказывали.
+
+Решение:
+- Новый `Assets/Resources/Shaders/EffectUnlit.shader` — URP unlit TRANSPARENT (Shader "Andron/EffectUnlit", Blend SrcAlpha OneMinusSrcAlpha, ZWrite Off, Cull Off, `[MainColor] _BaseColor`). В Resources → гарантированно в билде. Прозрачность чинит и отсутствие растворения волны (альфа-фейд 0.8→0 в WaveRoutine теперь работает; раньше URP/Unlit opaque альфу игнорировал даже в редакторе).
+- Новый `Assets/Scripts/Utility/RuntimeShader.cs` — статический кэш-хелпер: `EffectUnlit()` (Resources.Load "Shaders/EffectUnlit" → Shader.Find URP/Unlit → Sprites/Default → null) и `TierOutline()` (Resources.Load "Shaders/TierOutline" → Shader.Find "Andron/TierOutline"). Отказы логируются префиксом `[ШАЙДЕРЫ]` с точной причиной. Конвенция на будущее: ЛЮБОЙ шейдер для рантайм-материалов брать только через RuntimeShader и держать его файл в Assets/Resources/Shaders/.
+- Call sites переведены на RuntimeShader: AndronSkills.SpawnWaveVisual (волна скилла — те самые квадраты; при null шейдера волна уничтожается), TowerAttack + ShooterProjectileAttack + BuildingDestruction (снаряды/взрывы), EquipmentProcs.GetProcMaterial (fallback «Legacy Shaders/Diffuse» → Sprites/Default), EquipmentPickup (кубик-сундук: fallback «Standard» → EffectUnlit, _Smoothness убран — не нужен unlit'у).
+- Обводки волков: `git mv Assets/Shaders/TierOutline.shader → Assets/Resources/Shaders/TierOutline.shader`; NeutralFactionTag.GetOutlineMaterial берёт шейдер через RuntimeShader.TierOutline(). Имя шейдера «Andron/TierOutline» и сравнение `m.shader.name != OutlineShaderName` НЕ менялись (имя не зависит от пути файла), кэш материалов по «{тир}:{ширина}» работает как раньше.
+- EOL: TowerAttack.cs и BuildingDestruction.cs — CRLF (сохранены CRLF-якорями в python-блоках), остальные LF.
+
+Урок по tool-цепочке: в `cut()` NEW-контент, ограниченный `>>>>>>>NEW`, захватывал завершающий `\n` последней строки (OLD ограничен `\n=======` и его НЕ захватывал) — вставка добавляла лишнюю пустую строку. Исправлено: снимать ровно один завершающий `\n` (или `\r\n`) с NEW.
+
+Владельцу при переносе: создать папку Assets/Resources/Shaders/, положить туда EffectUnlit.shader и TierOutline.shader, УДАЛИТЬ старый Assets/Shaders/TierOutline.shader. Пересобрать билд.
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
