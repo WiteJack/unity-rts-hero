@@ -709,10 +709,11 @@ public class EquipmentProcs : MonoBehaviour
         Material mat;
         if (!matCache.TryGetValue(color, out mat) || mat == null)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
+            // ОБНОВЛЕНИЕ 51: RuntimeShader вместо Shader.Find; fallback «Legacy Shaders/Diffuse» —
+            // Built-in шейдер, в URP-билде даёт магенту. Вызовы GetProcMaterial уже гвардируют null.
+            Shader shader = RuntimeShader.EffectUnlit();
             if (shader != null) mat = new Material(shader);
-            else mat = new Material(Shader.Find("Legacy Shaders/Diffuse"));
+            else mat = new Material(Shader.Find("Sprites/Default"));
             mat.SetColor("_BaseColor", color);
             mat.color = color;
             matCache[color] = mat;

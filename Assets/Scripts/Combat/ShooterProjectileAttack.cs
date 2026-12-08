@@ -42,8 +42,9 @@ public class ShooterProjectileAttack : MonoBehaviour
         if (battleAI == null) battleAI = GetComponentInParent<BattleAI>();
 
         // Один общий URP Unlit материал на все снаряды стрелка (как у башни)
-        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
+        // ОБНОВЛЕНИЕ 51: RuntimeShader — шейдер из Assets/Resources/Shaders/ гарантированно попадает
+        // в билд (Shader.Find по URP/Unlit в билде возвращает null из-за стриппинга шейдеров).
+        Shader unlitShader = RuntimeShader.EffectUnlit();
 
         if (unlitShader != null)
         {

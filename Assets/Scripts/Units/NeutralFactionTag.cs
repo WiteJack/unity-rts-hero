@@ -273,10 +273,13 @@ public class NeutralFactionTag : MonoBehaviour
         string key = $"{t}:{width:F4}";
         if (outlineMaterialCache.TryGetValue(key, out var cached) && cached != null) return cached;
 
-        var shader = Shader.Find(OutlineShaderName);
+        // ОБНОВЛЕНИЕ 51: шейдер перенесён в Assets/Resources/Shaders/TierOutline.shader — раньше он
+        // лежал в Assets/Shaders/ и вырезался из билда (ни одной ссылки из ассетов), поэтому обводки
+        // волков работали только в редакторе. Resources.Load находит шейдер и в билде.
+        var shader = RuntimeShader.TierOutline();
         if (shader == null)
         {
-            Debug.Log($"[НЕЙТРАЛ] {gameObject.name}: отказ контура тира — шейдер «{OutlineShaderName}» не найден (проверь, что Assets/Shaders/TierOutline.shader в проекте и URP не режет шейдер при сборке).");
+            Debug.Log($"[НЕЙТРАЛ] {gameObject.name}: отказ контура тира — шейдер «{OutlineShaderName}» не найден (проверь, что TierOutline.shader лежит в Assets/Resources/Shaders/; точную причину залогировал RuntimeShader).");
             return null;
         }
 

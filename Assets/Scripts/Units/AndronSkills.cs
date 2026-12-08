@@ -510,8 +510,12 @@ public class AndronSkills : MonoBehaviour, IAttackHitInterceptor
         wave.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // лежит на земле
 
         var renderer = wave.GetComponent<MeshRenderer>();
-        var shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (shader != null) renderer.material = new Material(shader); else renderer.material = new Material(Shader.Find("Unlit/Color"));
+        // ОБНОВЛЕНИЕ 51: RuntimeShader вместо Shader.Find — в билде URP/Unlit вырезается стриппингом
+        // шейдеров, а fallback «Unlit/Color» — Built-in шейдер, несовместимый с URP (розовые квадраты
+        // на земле). EffectUnlit прозрачный, поэтому WaveRoutine теперь честно растворяет волну.
+        var shader = RuntimeShader.EffectUnlit();
+        if (shader == null) { Destroy(wave); return; } // RuntimeShader уже залогировал точную причину
+        renderer.material = new Material(shader);
         renderer.material.color = color;
 
         StartCoroutine(WaveRoutine(wave.transform, renderer.material, maxRadius));

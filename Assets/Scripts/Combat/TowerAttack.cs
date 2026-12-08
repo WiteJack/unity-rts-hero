@@ -39,8 +39,9 @@ public class TowerAttack : MonoBehaviour
         myStats = GetComponent<UnitStats>();
 
         // Создаём один общий URP Unlit материал для снарядов башни (работает быстро даже при 500 врагах)
-        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
+        // ОБНОВЛЕНИЕ 51: RuntimeShader — шейдер из Assets/Resources/Shaders/ гарантированно попадает
+        // в билд (Shader.Find по URP/Unlit в билде возвращает null из-за стриппинга шейдеров).
+        Shader unlitShader = RuntimeShader.EffectUnlit();
 
         if (unlitShader != null)
         {

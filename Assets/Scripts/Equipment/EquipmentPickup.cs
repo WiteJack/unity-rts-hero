@@ -61,12 +61,16 @@ public class EquipmentPickup : MonoBehaviour
         chest.transform.localPosition = new Vector3(0f, 0.18f, 0f);
 
         var chestRenderer = chest.GetComponent<MeshRenderer>();
-        var shader = Shader.Find("Universal Render Pipeline/Lit");
-        if (shader == null) shader = Shader.Find("Standard");
-        var mat = new Material(shader);
-        mat.SetColor("_BaseColor", EquipmentDatabase.GetChestColor(def.tier)); // URP Lit
-        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
-        chestRenderer.material = mat;
+        // ОБНОВЛЕНИЕ 51: fallback «Standard» — Built-in шейдер, в URP-билде даёт магенту;
+        // берём наш EffectUnlit из Assets/Resources/Shaders/ (гарантированно попадает в билд).
+        var shader = RuntimeShader.EffectUnlit();
+        if (shader != null)
+        {
+            var mat = new Material(shader);
+            mat.SetColor("_BaseColor", EquipmentDatabase.GetChestColor(def.tier));
+            chestRenderer.material = mat;
+        }
+        else Debug.Log("[СНАРЯЖЕНИЕ] отказ окраски сундука — unlit-шейдер не найден (EffectUnlit), кубик останется без окраски тира.");
 
         // полностью удалить «физически громоздкий» коллайдер — подбор по дистанции, не столкновением
         var col = chest.GetComponent<Collider>();
