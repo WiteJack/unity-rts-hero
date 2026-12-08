@@ -261,6 +261,25 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 
 Проверка в игре: довести волка погоней за героем до базы — волк срывается (leash 20) и уходит домой; убить героя волками — после смерти героя волки уходят на свою точку, а не толпятся у базы.
 
+## Обновление 54 — Подвисания к середине игры + «после смерти клики не работают»
+
+Сообщение владельца: игра подвисает в середине/конце, и после смерти героя клики не двигают его (иногда срабатывают).
+
+Диагноз подвисаний (три горячих пути у КАЖДОГО юнита в КАЖДОМ кадре):
+1) `BattleAI.FindNearestValidTarget` — аллоцирующий `Physics.OverlapSphere(15)` + GetComponent по всем коллайдерам, каждый кадр у юнита без цели (после Об.53 — все идущие домой волки).
+2) `CombatRangeStopper.LateUpdate` — аллоцирующий `OverlapSphere` + `GetComponentInParent` у каждого юнита, даже стоящего.
+3) Возврат волка домой (Об.53) — `SetDestination` каждый кадр.
+Сотни аллокаций в кадр → GC-сборки → рывки FPS, когда юнитов много. Клик-симптом связан: на подвисаниях ввод теряется, плюс после смерти контроль у героя отключён ПО ТЗ владельца (`HeroRespawn`: HeroMovement выключается до респавна, по умолчанию 120 с — поле respawnDelaySeconds в инспекторе) — «иногда срабатывают» = после возрождения.
+
+Сделано (коммит `b177c34`):
+- `BattleAI.cs` (CRLF, без завершающего \n): `[Header("Производительность")] retargetInterval = 0.3f` (Min 0.05) + `nextScanTime`; перезахват цели только когда `Time.time >= nextScanTime` и (цели нет / мертва / ушла за scanRadius); else-if (цели нет) → дешёвый `FindEnemyInAttackRange()` (NonAlloc, attackRange) — герой после подбегания к кликнутому врагу бьёт без задержки; `FindNearestValidTarget` → `OverlapSphereNonAlloc` + `static Collider[64] scanBuffer`; путь домой — только когда `!agent.hasPath && !agent.pathPending`.
+- `CombatRangeStopper.cs` (CRLF): `static Collider[32] stopBuffer` + `OverlapSphereNonAlloc`; ранний выход `if (!agent.hasPath && !agent.pathPending && agent.velocity.sqrMagnitude < 0.0001f) return;` (стоящему юниту останавливать нечего; юнит в бою уже остановлен BattleAI).
+- `HeroMovement.cs` (CRLF): публичный `ResetOrder()` (clickedTarget/attackingClickedTarget/isMovingByOrder = сброс).
+- `HeroRespawn.cs` (LF): в `RespawnNow()` вызов `movement.ResetOrder()` — приказ, на котором герой погиб, не «добегается» после возрождения (выглядело как «клики не работают, а герой ходит сам»).
+- Изменённые файлы для ручного копирования: BattleAI.cs, CombatRangeStopper.cs, HeroMovement.cs, HeroRespawn.cs.
+
+Проверка в игре: длинная партия с сотнями юнитов — без рывков; смерть героя посреди приказа → после возрождения герой стоит на месте и слушается кликов; если хочется быстрее возрождаться — `respawnDelaySeconds` в инспекторе HeroRespawn (по умолчанию 120).
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
