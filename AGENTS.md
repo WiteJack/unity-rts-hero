@@ -387,6 +387,18 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 
 Грабли: bytes-литералы с кириллицей в python-скриптах нельзя (SyntaxError) → секции AGENTS.md писать через write_file + .encode('utf-8'); вставка в AGENTS.md ОБЯЗАНА сохранять хвост: data[:i] + b'\n\n' + sec + anchor + data[i+len(anchor):]; видео качать gdown (curl запрещён), ffmpeg — imageio-ffmpeg (imageio_ffmpeg.get_ffmpeg_exe()), фреймы PIL/numpy; analyze_image читает только /workspace/**.
 
+## Обновление 61 — переделан HeroAttackYawFix: прицеливание модельки героя в реального врага + фикс скрытого Awake
+
+Задача: четвёртое видео владельца — «Андрон всё равно бьёт не туда, что с 90, что с -90 градусов, попробуй просто менять положение модельки, переделай фикс».
+
+КОРНЕВОЙ БАГ (важно на будущее): HeroAttackYawFix объявлял свой Awake(), который СКРЫВАЛ базовый AttackYawFix.Awake() — Unity вызывает только самый производный Awake, а моделька (visualRoot) искалась именно в базовом. Итог: visualRoot всегда null, BeginAttack выходил по варнингу «visualRoot не найден» и статичный доворот ±90 НЕ применялся никогда — поэтому у владельца «и так, и так не туда». Вывод: в наследниках MonoBehaviour нельзя объявлять Awake/OnEnable/OnDisable, скрывающие базовые, без вызова логики базы — или не прятать вовсе.
+
+Решение (коммит 358486e, правлен ТОЛЬКО Assets/Scripts/Utility/HeroAttackYawFix.cs, LF; AttackYawFix/BattleAI/HeroStats/HeroMovement не тронуты): (1) visualRoot ищет сам HeroAttackYawFix: явное поле Hero Model Override > прямой ребёнок корня с моделью (SkinnedMeshRenderer/MeshRenderer/Animator) > корень ветки с Animator; выбор пишется один раз [ПОВОРОТ АТАКИ]; (2) новый режим FaceTarget (по умолчанию): пока герой стоит (velocity <= moveStopSpeed 0.5) и рядом живой враг (свой OverlapSphereNonAlloc, буфер 24, слои = копия приватной BattleAI.AreEnemies; радиус attackRange + aimExtraRange 0.5) — моделька доворачивается на него: deltaYaw = SignedAngle(restForward, dirToTarget), desiredLocal = modelLocalRest * Euler(0, deltaYaw + aimYawOffset), RotateTowards 1080 град/с; корень не трогаем; (3) герой идёт/боя нет — моделька плавно к modelLocalRest; OnDisable возвращает исходный поворот; (4) режим StaticOffset — старое поведение (heroAttackYawOffset), у него base.attackYawOffset = heroAttackYawOffset; в FaceTarget base.attackYawOffset = 0, чтобы не складывалось; (5) logAim (off) — [ПОВОРОТ АТАКИ] раз в 2 с: цель/дистанция/расхождение с корнем. Поле heroAttackYawOffset сохранено (имя то же — сериализация владельца не слетит).
+
+Почему статичный угол не мог спасти: у героя несколько атакующих клипов с возможным РАЗНЫМ запечённым разворотом корпуса (видео: при t≈1.8 с удар по врагу, при t≈9.0 с — на ~90–180° мимо), один угол на все клипы не работает — нужен прицел на реальную цель.
+
+Инструментарий видео: gdown по id; ffmpeg через imageio_ffmpeg.get_ffmpeg_exe(); нарезка fps=30 + crop и контактные листы PIL (4×3 по 561px); vision мелких листов ненадёжен — зумить кропы и перепроверять метрикой mean abs diff по зоне героя (всплески = моменты ударов).
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
