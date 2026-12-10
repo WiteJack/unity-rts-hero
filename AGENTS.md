@@ -375,6 +375,18 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 - Грабли: (1) «? "жми «+»" :» встречалось ДВАЖДЫ — блок разбит на два с расширенным контекстом (окружение if (lvl <= 0) vs тернарник lvl <= 0 ? ...); (2) в готовом блоке удаления OnPlusClicked была опечатка «прокачан» вместо «прокачен» в OLD — assert count==1 поймал, исправлено точечно; (3) дисбаланс ( / ) в файле (612/615) наследственный (строки-литералы), не баг.
 - Коммит 4db2192. Следующий идентификатор — Обновление 60.
 
+## Обновление 60 — стабилизатор движения зомби в SmoothUnitFacing (основные скрипты не тронуты)
+
+Задача: третье видео владельца (25 с, 1024×680) «зомби стопорятся во время движения… похоже что-то с апдейтом». Директива владельца: «Не трогай основные скрипты, если хочешь закинь фикс в смоот» — весь фикс в SmoothUnitFacing.cs (Assets/Scripts/Utility/, LF), BattleAI/CombatRangeStopper/UnitSeparation/NeutralFactionTag НЕ правлены.
+
+Диагноз по видео (кадры 2/30 fps, mean abs diff по кроп-зонам): позиционное движение в зоне ходьбы НЕПРЕРЫВНОЕ (микрозамираний нет, макс. серия 1 кадр 0.03 с); зомби верх-центра стояли 14.5 с — возможно просто не аггрились (вне scanRadius 15). То есть «стопорится» не путь, а анимация/логика.
+
+Код-кандидаты (читал, не правил): (1) BattleAI каждый кадр `anim.SetFloat("Speed", agent.velocity.magnitude)` — скорость агента дёргается от расталкивания UnitSeparation (agent.Move), avoidance и ретаргета 0.3 с → короткие нулевые кадры = прыжки Walk↔Idle («колбасит»); (2) chase-ветка BattleAI зовёт SetDestination каждый кадр; (3) «мёртвая зона» attackRange < d <= attackRange+0.5 — только поворот, БЕЗ SetDestination/ResetPath (подтверждено чтением кода) → юнит может замереть в шаге от цели; (4) CombatRangeStopper каждый кадр ResetPath+velocity=0 при враге в stopDistance.
+
+Решение (коммит 851e9b9, только SmoothUnitFacing.cs): (а) smoothSpeedParam (on) — в LateUpdate (после логики кадра, перебивает Speed от BattleAI) сглаживание Speed: гистерезис порогов walkOn 0.5 / walkOff 0.2 м/с, удержание ходьбы speedHoldTime 0.2 с при провалах, скорость изменения speedSmoothRate 8 ед/с; (б) nudgeDeadZone (on) — если агент на NavMesh, стоит без пути/не isStopped/скорость ~0, а живой враг (слои как в приватной BattleAI.AreEnemies — скопированы) в полосе attackRange..attackRange+0.5 → раз в nudgeInterval 0.4 с разовый SetDestination на него; (в) logStalls (off) — [ДВИЖЕНИЕ] раз в 2 с: причины стояния (onNavMesh/isStopped/pathPending/скорость) при живом враге в scanRadius. У героя (есть HeroMovement → isHero) оба блока отключены в коде. OverlapSphereNonAlloc + static Collider[16] — без аллокаций. Компонент уже на префабах зомби (подтверждено скриншотом владельца, поля поворота 720/15 сохранены).
+
+Грабли: bytes-литералы с кириллицей в python-скриптах нельзя (SyntaxError) → секции AGENTS.md писать через write_file + .encode('utf-8'); вставка в AGENTS.md ОБЯЗАНА сохранять хвост: data[:i] + b'\n\n' + sec + anchor + data[i+len(anchor):]; видео качать gdown (curl запрещён), ffmpeg — imageio-ffmpeg (imageio_ffmpeg.get_ffmpeg_exe()), фреймы PIL/numpy; analyze_image читает только /workspace/**.
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
