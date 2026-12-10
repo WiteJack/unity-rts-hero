@@ -451,6 +451,14 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 - Коммит 4168625. Основные скрипты (BattleAI/CombatRangeStopper/EnemyMarchToBase) не тронуты.
 - **Грабля (дважды):** write_file падал с «1 validation error: path Field required», когда path не передан — параметр path ОБЯЗАТЕЛЕН, без него вызов не валиден вообще.
 
+## Обновление 67 — покадровый доворот атаки героя + боевая стойка BattleAI в детекторе
+
+- **Факты владельца:** «стопы те же самые»; по Андрону: «я понять не могу почему ты не можешь просто обратиться к анимации в фиксе что rotation 0,90,0 например во время именно анимации атаки». Скриншоты: лог детектора (цель 'Allies_Soldier' 1.98 м, по XZ 1.98), Animator-состояние Attack (Motion Andron_Attack, Multiplier AttackSpeedMult, переход Attack → Andron_Idle), клип Andron_Attack (Length 1.5, Root Transform Rotation — **Bake Into Pose ✓**, Based Upon Body Orientation).
+- **Почему ±90° «не работали» (корневая причина, Об.61/65):** AttackYawFix.BeginAttack писал поворот ОДИН РАЗ в кадр старта атаки, а Animator в том же кадре затирал запись клипом (Bake Into Pose). Все тесты 90/−90 шли на этой сломанной версии — не работало вообще ничего, поэтому «разницы нет».
+- **Лечение (HeroAttackYawFix.cs, база AttackYawFix.cs НЕ тронута):** LateUpdate (выполняется ПОСЛЕ обновления аниматора) держит `visualRoot.localRotation = idleLocalRotation * Euler(0, heroAttackYawOffset, 0)` КАЖДЫЙ кадр, пока играет клип атаки. Детект атаки = `animator.GetCurrentAnimatorClipInfo(0)` → имя клипа содержит `"ttack"` (Andron_Attack/Zombie_Attack/Attack; Idle/Run/Death не срабатывают). Вне атаки — постоянный захват «чистого» поворота; клип кончился — возврат. OnDisable возвращает поворот (респавн тем же объектом). Поле `heroAttackYawOffset` сохранено (сериализация владельца цела), дефолт кода теперь 90; Start синхронизирует `attackYawOffset` базы и пишет лог со значением и именами модельки/аниматора.
+- **ZombieStallDetector (правка причины):** ветка «путь СБРОШЕН при живой цели дальше attackRange» ВРАЛА, когда цель внутри attackRange (скриншот: 1.98 м при range 2.0). Это боевая стойка BattleAI — он сам делает ResetPath в кадре атаки. Новая ветка `targetInRange` логируется первой: «если зомби машет руками — НОРМА, а не стопор». Гипотеза Об.66 (стоппер↔BattleAI на границе) пока НЕ подтверждена логами РАЗБЛОКИРОВКА — запросить у владельца: сыпятся ли РАЗБЛОКИРОВКА и машет ли зомби руками в момент стопора.
+- Коммит ee193a7. Обновлённые файлы: `Assets/Scripts/Utility/HeroAttackYawFix.cs`, `Assets/Scripts/Utility/ZombieStallDetector.cs`.
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
