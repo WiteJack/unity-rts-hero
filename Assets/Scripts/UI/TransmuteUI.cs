@@ -170,6 +170,7 @@ public class TransmuteUI : MonoBehaviour
         float row2Y = btnY + ButtonsHeight + 6f;
         float btnW2 = (width - Pad * 2 - 6f) / 2f;
         float btnW4 = (width - Pad * 2 - 3 * 6f) / 4f;
+        float btnW5 = (width - Pad * 2 - 4 * 6f) / 5f; // Обновление 58: ряд покупки из 5 кнопок (тиры 1..5)
 
         // Ряд 1: Трансмутация | Слияние (механика не менялась, только ширина кнопок)
         string[] captions = { "Трансмутация", "Слияние" };
@@ -183,11 +184,12 @@ public class TransmuteUI : MonoBehaviour
             hover.BodyFn = () => ButtonTooltipBody(captured);
         }
 
-        // Ряд 2: вместо одной кнопки «Купить случайное» — 4 кнопки по тирам (цены 1000/2500/5000/12000, по диздоку)
-        for (int i = 0; i < 4; i++)
+        // Ряд 2: вместо одной кнопки «Купить случайное» — 5 кнопок по тирам
+        // (цены 1000/2500/5000/12000/26000, по диздоку; Обновление 58 добавило тир 5)
+        for (int i = 0; i < 5; i++)
         {
             int tier = i + 1;
-            var btn = CreatePanelButton("Тир " + tier + ": " + BuyRandomCosts[i], new Vector2(Pad + i * (btnW4 + 6f), -(row2Y + 4)), new Vector2(btnW4, ButtonsHeight), 9);
+            var btn = CreatePanelButton("Тир " + tier + ": " + BuyRandomCosts[i], new Vector2(Pad + i * (btnW5 + 6f), -(row2Y + 4)), new Vector2(btnW5, ButtonsHeight), 9);
             btn.onClick.AddListener(() => OnButton(1 + tier));
             var hover = btn.gameObject.AddComponent<TooltipHover>();
             int capturedTier = tier;
@@ -215,7 +217,7 @@ public class TransmuteUI : MonoBehaviour
         if (eq == null || eq.Slots == null) { Debug.LogWarning("[ТРАНСМУТАЦИЯ] На герое нет EquipmentSystem — обработка невозможна."); return; }
         if (btnIdx == 0) DoTransmute();
         else if (btnIdx == 1) DoMerge();
-        else DoBuyRandom(btnIdx - 1); // кнопки 2..5 — покупка случайного тиров 1..4 (Обновление 37)
+        else DoBuyRandom(btnIdx - 1); // кнопки 2..6 — покупка случайного тиров 1..5 (Обновление 37; тир 5 — Обновление 58)
     }
 
     private bool PayGold(int cost)
@@ -264,9 +266,10 @@ public class TransmuteUI : MonoBehaviour
         if ((int)a.tier != (int)b.tier) { Debug.Log($"[ТРАНСМУТАЦИЯ] Слияние: тиры должны совпадать — сейчас тир {(int)a.tier} ({a.displayName}) и тир {(int)b.tier} ({b.displayName})."); return; }
 
         int resultTier = (int)a.tier + 1;
-        if (resultTier > 4)
+        // Обновление 58: обычный тир 5 введён в базу — слияние т4+т4 = т5 (2800 золота) разрешено.
+        if (resultTier > 5)
         {
-            Debug.Log("[ТРАНСМУТАЦИЯ] Слияние двух тир 4 — тир 5 ещё не введён в базу (задел по диздоку: стоимость 2800).");
+            Debug.Log("[ТРАНСМУТАЦИЯ] Слияние двух предметов тир 5 невозможно — тир 5 вершинный обычный тир (Обновление 58).");
             return;
         }
         int cost = MergeCosts[resultTier - 2];

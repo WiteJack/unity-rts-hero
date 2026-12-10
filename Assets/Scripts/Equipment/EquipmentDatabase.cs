@@ -8,6 +8,12 @@ using System.Collections.Generic;
 /// названиями и статами. Тир 1 — "Обычный сундук", Тир 2 — "Сундук жёлтого цвета", Тир 3 — "Оранжевого",
 /// Тир 4 — "Красного" (цвета GetChestColor ниже).
 ///
+/// ОБНОВЛЕНИЕ 58: добавлен ОБЫЧНЫЙ тир 5 «Имперский» (20 предметов, id 500..519 — блок 5xx) —
+/// вершинный обычный тир по диздоку (слияние т4+т4=т5 за 2800 золота, покупка за 26000).
+/// Фон иконок тир 5 — красно-золотой (исключение из палитры, воля владельца).
+/// Секретный тег сдвинут Secret 5 → 6, исторический id 401 «Венка надежды» СОХРАНЁН
+/// (на него ссылается SecretStone.secretItemId).
+///
 /// КАК СТАТЫ ПРЕДМЕТОВ ПЕРЕВОДЯТСЯ В ДЕЛЬТУ (HeroStats НИКОГДА не правим — только дельты):
 /// - "+X к атрибуту" (сила/живучесть/выносливость/ловкость/мудрость/сила воли) → напрямую в атрибут.
 /// - "+X к атаке"     → сила +X/5 (по формуле диздока 1 сила = 5 атаки). Оригинал хранится в flatAttack для подсказки.
@@ -35,9 +41,15 @@ public static class EquipmentDatabase
         Tier3 = 3,
         Tier4 = 4,
 
+        // ОБНОВЛЕНИЕ 58: обычный тир 5 «Имперский» — вершинный обычный тир по диздоку:
+        // слияние т4+т4 = т5 (2800 золота), трансмутация тир 5 (500), покупка случайного (26000).
+        Tier5 = 5,
+
         // ОБНОВЛЕНИЕ 49: секретный тег — вне системы тиров (решение владельца).
-        // Фиолетовый цвет фона, в UI вместо «Т5» показывается метка «С» / «(секретный)».
-        Secret = 5
+        // Фиолетовый цвет фона, в UI вместо тира показывается метка «С» / «(секретный)».
+        // ОБНОВЛЕНИЕ 58: значение сдвинуто 5 → 6, чтобы номер 5 занял обычный тир 5.
+        // Id секретного предмета (401) при этом НЕ изменился.
+        Secret = 6
     }
 
     /// <summary>Цвет "сундучка" на полу по тиру (из диздока): тир 1 — обычный (не красится), 2 — жёлтый, 3 — оранжевый, 4 — красный.</summary>
@@ -48,6 +60,8 @@ public static class EquipmentDatabase
             case Tier.Tier2: return new Color(1f, 0.92f, 0.20f);    // жёлтый
             case Tier.Tier3: return new Color(1f, 0.55f, 0.05f);    // оранжевый
             case Tier.Tier4: return new Color(0.85f, 0.10f, 0.10f); // красный
+            // ОБНОВЛЕНИЕ 58: тир 5 — ЯРКО-красный сундук (по диздоку)
+            case Tier.Tier5: return new Color(1.00f, 0.05f, 0.05f);
             // ОБНОВЛЕНИЕ 49: секретный тег — фиолетовый фон (исключение из палитры, воля владельца)
             case Tier.Secret: return new Color(0.60f, 0.20f, 0.85f);
             default: return new Color(0.55f, 0.40f, 0.22f);         // тир 1 — "деревянная" моделка
@@ -160,7 +174,7 @@ public static class EquipmentDatabase
 
     private static List<EquipmentDef> all;
 
-    /// <summary>Все предметы базы (80 штук: 4 тира × 20).</summary>
+    /// <summary>Все предметы базы (100 обычных: 5 тиров × 20 + 1 секретный).</summary>
     public static List<EquipmentDef> All
     {
         get
@@ -177,6 +191,20 @@ public static class EquipmentDatabase
         {
             id = (tierInt - 1) * 100 + idx,
             tier = (Tier)tierInt,
+            displayName = name
+        };
+    }
+
+    /// <summary>
+    /// ОБНОВЛЕНИЕ 58: предмет обычного тир 5. id = 500 + idx (блок 5xx) — блок 4xx остался
+    /// исторически за секретным «Венком надежды» (id 401), поэтому обычный тир 5 живёт в 5xx.
+    /// </summary>
+    private static EquipmentDef Mk5(int idx, string name)
+    {
+        return new EquipmentDef
+        {
+            id = 500 + idx,
+            tier = Tier.Tier5,
             displayName = name
         };
     }
@@ -434,12 +462,83 @@ public static class EquipmentDatabase
         d.auraRadius = 800f; d.auraAttackFlat = 50f; d.auraAttackSpeed = 25f; d.auraDefense = 6f; all.Add(d);
 
         // ============================================================
+        // ОБНОВЛЕНИЕ 58 — ТИР 5 «ИМПЕРСКИЙ» (сундук ярко-красного цвета): вершинный обычный
+        // уровень по диздоку. Ровно 20 предметов, id 500..519 (хелпер Mk5), иконки с
+        // красно-золотым фоном — Resources/item/Normal/item_5xx_256.png (+_64).
+        // Получение: слияние т4+т4 (2800 золота), трансмутация тир 5 (500),
+        // покупка случайного (26000). Статы — примерно ×2 от тир 4.
+        // ============================================================
+        d = Mk5(0, "Имперский палаш");
+        d.flatAttack = 260f; d.critChanceBonus = 20f;
+        d.effectNotes.Add("мгновенно добивает обычных мобов, если у них осталось меньше 20% здоровья"); Finish(d); all.Add(d);
+
+        d = Mk5(1, "Рукавицы золотого титана");
+        d.strength = 180f; d.effectNotes.Add("каждая атака снижает защиту цели на 2 ед. (складывается до 10 раз)"); all.Add(d);
+
+        d = Mk5(2, "Доспех императора");
+        d.vitality = 100f; d.bonusHP = 3000f; d.defenseFlat = 10f; Finish(d); all.Add(d);
+
+        d = Mk5(3, "Поножи стража престола");
+        d.endurance = 100f; d.hpRegenFlat = 20f; Finish(d); all.Add(d);
+
+        d = Mk5(4, "Щит алого легиона");
+        d.defenseFlat = 25f;
+        d.effectNotes.Add("отражает 40% полученного физического урона обратно атакующему"); Finish(d); all.Add(d);
+
+        d = Mk5(5, "Наручи бессмертного легата");
+        d.bonusHP = 4000f; d.effectNotes.Add("если здоровье падает ниже 30%, регенерация здоровья +400% на 5 сек. (перезарядка 25 сек.)"); all.Add(d);
+
+        d = Mk5(6, "Лук алой зари");
+        d.flatAttack = 240f; d.attackSpeedPercent = 40f; Finish(d); all.Add(d);
+
+        d = Mk5(7, "Хват небесной молнии");
+        d.agility = 180f; d.attackSpeedPercent = 50f; Finish(d); all.Add(d);
+
+        d = Mk5(8, "Панцирь драконьей чешуи");
+        d.hpRegenFlat = 50f; d.vitality = 70f; Finish(d); all.Add(d);
+
+        d = Mk5(9, "Сапоги императорской гвардии");
+        d.moveSpeedPercent = 50f; d.dodgePercent = 25f; d.agility = 60f; all.Add(d);
+
+        d = Mk5(10, "Золотые стрелы легиона");
+        d.flatAttack = 200f; d.effectNotes.Add("игнорируют 50% защиты цели"); Finish(d); all.Add(d);
+
+        d = Mk5(11, "Наручи имперского чемпиона");
+        d.vitality = 80f; d.agility = 90f; d.vampirePercent = 25f; all.Add(d);
+
+        d = Mk5(12, "Корона императора");
+        d.wisdom = 120f; d.manaRegenFlat = 25f; d.effectNotes.Add("+30% к урону от способностей и проков"); Finish(d); all.Add(d);
+
+        d = Mk5(13, "Мантия златого трона");
+        d.willpower = 120f; d.bonusMana = 2000f; d.cdrPercent = 30f; all.Add(d);
+
+        d = Mk5(14, "Перчатки небесной кары");
+        d.bonusMana = 1500f; d.effectNotes.Add("каждая 3-я атака вызывает взрыв в точке удара (300 магического урона в радиусе 350)"); all.Add(d);
+
+        d = Mk5(15, "Ботинки странника веков");
+        d.manaRegenFlat = 30f; d.moveSpeedPercent = 40f; Finish(d); all.Add(d);
+
+        d = Mk5(16, "Кольцо солнечной империи");
+        d.attackSpeedPercent = 60f; d.critChanceBonus = 10f; Finish(d); all.Add(d);
+
+        d = Mk5(17, "Пояс военачальника");
+        d.auraRadius = 900f; d.auraAttackFlat = 80f; d.auraAttackSpeed = 30f; d.auraDefense = 10f; all.Add(d);
+
+        d = Mk5(18, "Амулет императорской печати");
+        d.bonusHP = 1500f; d.bonusMana = 1000f; all.Add(d);
+
+        d = Mk5(19, "Золотой самопал императора");
+        d.flatAttack = 280f; d.critChanceBonus = 25f; Finish(d); all.Add(d);
+
+        // ============================================================
         // ОБНОВЛЕНИЕ 49 — СЕКРЕТ №1 «Венок надежды» (воля владельца)
         // Вне тиров: тег Secret (фиолетовый). Выдаётся секретным камнем
         // (Assets/Scripts/Secrets/SecretStone.cs) один раз за сессию.
-        // id 401 = Mk(5, 1, ...). +10 ко всем атрибутам.
+        // ОБНОВЛЕНИЕ 58: Secret сдвинут 5 → 6, но исторический id 401 СОХРАНЁН —
+        // на него ссылается SecretStone.secretItemId. +10 ко всем атрибутам.
         // ============================================================
-        d = Mk(5, 1, "Венок надежды");
+        d = Mk(6, 1, "Венок надежды");
+        d.id = 401; // Обновление 58: исторический id секрета сохранён — секретный камень ищет предмет по нему
         d.strength = 10f; d.vitality = 10f; d.endurance = 10f;
         d.agility = 10f; d.wisdom = 10f; d.willpower = 10f;
         all.Add(d);

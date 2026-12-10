@@ -159,6 +159,7 @@ public class WorldChest : MonoBehaviour
             case EquipmentDatabase.Tier.Tier2: return new Color(1f, 0.92f, 0.20f);
             case EquipmentDatabase.Tier.Tier3: return new Color(1f, 0.55f, 0.05f);
             case EquipmentDatabase.Tier.Tier4: return new Color(0.85f, 0.10f, 0.10f);
+            case EquipmentDatabase.Tier.Tier5: return new Color(1.00f, 0.05f, 0.05f); // Обновление 58: тир 5 — ярко-красный
             default: return Color.white;
         }
     }
