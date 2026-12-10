@@ -277,9 +277,22 @@ public class BattleAI : MonoBehaviour
         if (anim.IsInTransition(0)) yield return null; // даём бленде войти в атаку
 
         var infos = anim.GetCurrentAnimatorClipInfo(0);
-        if (infos != null && infos.Length > 0 && infos[0].clips != null && infos[0].clips.Length > 0)
+        if (infos != null && infos.Length > 0)
         {
-            float len = infos[0].clips[0].clip.length;
+            // Обновление 56а (хотфикс): у AnimatorClipInfo поля .clip и .weight (поля .clips не существует —
+            // это была ошибка компиляции CS1061). При бленде клипов может быть несколько — берём с максимальным весом.
+            AnimationClip attackClip = null;
+            float bestWeight = -1f;
+            for (int i = 0; i < infos.Length; i++)
+            {
+                if (infos[i].clip != null && infos[i].weight > bestWeight)
+                {
+                    bestWeight = infos[i].weight;
+                    attackClip = infos[i].clip;
+                }
+            }
+
+            float len = attackClip != null ? attackClip.length : -1f;
             if (len > 0.01f)
             {
                 learnedAttackClipLength = len;
