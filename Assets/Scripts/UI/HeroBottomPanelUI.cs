@@ -12,8 +12,8 @@ using UnityEngine.EventSystems;
 ///   - иконка (нет картинки — БЕЛАЯ иконка, правило ТЗ),
 ///   - ЦИФРА АКТИВАЦИИ — уровень навыка "N/5" (у 5-й кнопки — нераспределённые очки),
 ///   - затемнение перезарядки у активных навыков,
-///   - подсказка «жми +» на неизученном навыке (когда его уже можно учить),
-///   - оранжевый "+" когда навык можно прокачать (клик по "+" изучает следующий уровень).
+///   - подсказка «качай!» на неизученном навыке (когда его уже можно учить),
+///   - ОБНОВЛЕНИЕ 59: вместо «+» — синяя «огранка» (рамка вокруг иконки), когда навык можно прокачать.
 ///
 ///   - АТРИБУТЫ (в контейнере после скиллов, Обновления 47–48): ДВЕ колонки по 3 атрибута —
 ///     левая: Сила, Живучесть, Выносливость; правая: Ловкость, Мудрость, Сила воли;
@@ -64,7 +64,9 @@ public class HeroBottomPanelUI : MonoBehaviour
     public Color skillBackColor = new Color(0.07f, 0.33f, 0.45f, 0.95f);  // синий навык с мокапа
     public Color slotBackColor = new Color(0.12f, 0.14f, 0.25f, 0.95f);   // обычные слоты
     public Color uniqueSlotBackColor = new Color(0.18f, 0.14f, 0.05f, 0.95f);
-    public Color upgradeColor = new Color(1f, 0.65f, 0.1f);               // оранжевый "+" (как полоска опыта)
+    public Color upgradeColor = new Color(1f, 0.65f, 0.1f);               // оранжевый акцент (цифра уровня/очки)
+    // ОБНОВЛЕНИЕ 59: синяя «огранка» кнопки навыка = навык можно прокачать (вместо «+»)
+    public Color upgradeFrameColor = new Color(0.35f, 0.55f, 1f);
     public Color textColor = Color.white;
     public Color specialSlotColor = new Color(1f, 0.82f, 0.2f);           // золото — уники
     public Color headerColor = new Color(1f, 0.85f, 0.4f);                // заголовки колонок
@@ -115,14 +117,14 @@ public class HeroBottomPanelUI : MonoBehaviour
         "Скор. движения", "Защита", "Мана", "Реген. маны"
     };
 
-    /// <summary>Кнопка навыка: фон, иконка, цифра уровня, "+", затемнение перезарядки.</summary>
+    /// <summary>Кнопка навыка: фон, иконка, огранка-рамка, цифра уровня, затемнение перезарядки.</summary>
     private class SkillButton
     {
         public Image bg;
         public Image icon;
         public Text levelText;
         public Text hotkeyText;
-        public Image plus;
+        public Image frame; // ОБНОВЛЕНИЕ 59: синяя рамка = навык можно прокачать
         public SkillButtonClick click; // ОБНОВЛЕНИЕ 42: переозначается при подсосе набора героя
         public Image cooldown;
         public Text cooldownText;
@@ -496,6 +498,19 @@ public class HeroBottomPanelUI : MonoBehaviour
 
         var btn = new SkillButton { bg = bg, root = rect, id = def.id, hotkey = def.hotkey };
 
+        // ОБНОВЛЕНИЕ 59: «огранка» — рамка ПОД иконкой (виден только бордюр ~3 px по краям кнопки,
+        // центр перекрыт иконкой). Синяя = навык можно прокачать, прозрачная = обычный вид.
+        var frameGO = new GameObject("Frame", typeof(RectTransform));
+        var frame = frameGO.AddComponent<Image>();
+        frame.sprite = WhiteSprite;
+        frame.color = Color.clear;
+        frame.raycastTarget = false;
+        var fRect = (RectTransform)frameGO.transform;
+        fRect.SetParent(rect, false);
+        fRect.anchorMin = Vector2.zero; fRect.anchorMax = Vector2.one;
+        fRect.offsetMin = Vector2.zero; fRect.offsetMax = Vector2.zero;
+        btn.frame = frame;
+
         // иконка навыка (приглушённо-белая, пока нет своей картинки)
         var iconGO = new GameObject("Icon", typeof(RectTransform));
         var icon = iconGO.AddComponent<Image>();
@@ -534,25 +549,8 @@ public class HeroBottomPanelUI : MonoBehaviour
         lvl.text = "0/5";
         btn.levelText = lvl;
 
-        // ОРАНЖЕВЫЙ "+" для прокачки (кликабельный, не должен пробивать клик в кнопку под ним)
-        var plusGO = new GameObject("Plus", typeof(RectTransform));
-        var plus = plusGO.AddComponent<Image>();
-        plus.sprite = WhiteSprite;
-        plus.color = upgradeColor;
-        plus.raycastTarget = true;
-        var pRect = (RectTransform)plusGO.transform;
-        pRect.SetParent(rect, false);
-        pRect.anchorMin = new Vector2(1f, 1f); pRect.anchorMax = new Vector2(1f, 1f);
-        pRect.pivot = new Vector2(1f, 1f);
-        pRect.anchoredPosition = new Vector2(-2f, -2f);
-        pRect.sizeDelta = new Vector2(22f, 22f); // ОБНОВЛЕНИЕ 23: было 16 — промахивались
-        var plusClick = plusGO.AddComponent<PlusClick>();
-        plusClick.skillId = def.id;
-        var plusText = CreateLabel(plusGO.transform, "PlusText", 14);
-        plusText.alignment = TextAnchor.MiddleCenter;
-        plusText.text = "+";
-        plusText.color = Color.black;
-        btn.plus = plus;
+        // ОБНОВЛЕНИЕ 59: «+» убран по просьбе владельца — факт «можно прокачать» показывает
+        // синяя огранка (frame), а прокачка по-прежнему работает кликом по самой кнопке.
 
         // затемнение перезарядки (заливка сверху вниз, исчезает по мере готовности)
         var cdGO = new GameObject("Cooldown", typeof(RectTransform));
@@ -644,7 +642,8 @@ public class HeroBottomPanelUI : MonoBehaviour
                 int points = skills.UnspentPoints;
                 btn.levelText.text = points + " " + (points == 1 ? "очко" : points < 5 ? "очка" : "очков");
                 btn.levelText.color = points > 0 ? upgradeColor : textColor;
-                btn.plus.color = points > 0 ? upgradeColor : new Color(0.35f, 0.35f, 0.35f);
+                // ОБНОВЛЕНИЕ 59: синяя огранка вместо «+», если есть очки
+                btn.frame.color = points > 0 ? upgradeFrameColor : Color.clear;
                 btn.cooldown.fillAmount = 0f;
                 btn.cooldownText.text = "всем +1";
                 continue;
@@ -654,11 +653,8 @@ public class HeroBottomPanelUI : MonoBehaviour
             btn.levelText.text = lvl + "/5";
             btn.levelText.color = lvl > 0 ? textColor : new Color(0.6f, 0.6f, 0.6f, 0.8f);
 
-            // "+": виден у ЛЮБОГО навыка ниже 5 уровня; оранжевый = можно прокачать, серый = заблокирован уровнем героя
-            btn.plus.gameObject.SetActive(lvl < 5);
-            btn.plus.color = skills.CanUpgrade(btn.id)
-                ? upgradeColor
-                : new Color(0.35f, 0.35f, 0.35f, 0.9f);
+            // ОБНОВЛЕНИЕ 59: вместо «+» — огранка: синяя = можно прокачать, прозрачная = нельзя или максимум
+            btn.frame.color = skills.CanUpgrade(btn.id) ? upgradeFrameColor : Color.clear;
 
             // перезарядка активных навыков
             if (btn.id == AndronSkills.SkillId.Rage || btn.id == AndronSkills.SkillId.ShieldBlast)
@@ -670,7 +666,7 @@ public class HeroBottomPanelUI : MonoBehaviour
                 if (lvl <= 0)
                 {
                     btn.cooldown.fillAmount = 1f;
-                    btn.cooldownText.text = skills.CanUpgrade(btn.id) ? "жми «+»" : "нужен ур. " + (lvl + 1) * 5;
+                    btn.cooldownText.text = skills.CanUpgrade(btn.id) ? "качай!" : "нужен ур. " + (lvl + 1) * 5;
                 }
                 else if (btn.cooldown.fillAmount > 0.02f)
                     btn.cooldownText.text = Mathf.CeilToInt(cd).ToString();
@@ -680,7 +676,7 @@ public class HeroBottomPanelUI : MonoBehaviour
             {
                 btn.cooldown.fillAmount = 0f;
                 btn.cooldownText.text = lvl <= 0
-                    ? (skills.CanUpgrade(btn.id) ? "жми «+»" : "нужен ур. " + (lvl + 1) * 5)
+                    ? (skills.CanUpgrade(btn.id) ? "качай!" : "нужен ур. " + (lvl + 1) * 5)
                     : "пассив";
             }
         }
@@ -848,8 +844,6 @@ public class HeroBottomPanelUI : MonoBehaviour
             Debug.LogError("[НАВЫК] На герое НЕ найден компонент AndronSkills — кнопка работать не может!");
             return;
         }
-        if (PlusClick.lastPlusClickFrame == Time.frameCount) return; // клик пришёл от "+" — игнорируем
-
         if (id == AndronSkills.SkillId.Attributes)
         {
             if (skills.UnspentPoints <= 0)
@@ -898,20 +892,6 @@ public class HeroBottomPanelUI : MonoBehaviour
         }
     }
 
-    public void OnPlusClicked(AndronSkills.SkillId id)
-    {
-        PlusClick.lastPlusClickFrame = Time.frameCount;
-        if (skills == null)
-        {
-            Debug.LogError("[НАВЫК] На герое НЕ найден компонент AndronSkills — «+» работать не может!");
-            return;
-        }
-        if (skills.UpgradeSkill(id))
-            Debug.Log($"[НАВЫК] {id}: прокачен до {skills.GetSkillLevel(id)}/5 (гейт уровня героя: {(skills.gateSkillsByHeroLevel ? "ВКЛ" : "ВЫКЛ — тестовый режим, можно КАЖДЫЙ уровень")})");
-        else
-            Debug.Log($"[НАВЫК] {id}: прокачка недоступна (максимум 5; сегодня режим теста — прокачка разрешена каждый уровень героя). Точная причина — в логе выше.");
-    }
-
     // ==================== ОБНОВЛЕНИЕ 24: КОНТЕНТ ТУЛТИПОВ ====================
     // Содержимое сверено с диздоком (герой Андрон) и КОДОМ: цифры собираются на месте → всегда живые и честные.
 
@@ -934,7 +914,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         {
             int p = skills.UnspentPoints;
             return "Нераспределённых очков: " + p + "\n" +
-                   "Клик по кнопке или «+»: ВСЕ 6 атрибутов +1.\n\n" +
+                   "Клик по кнопке (с синей обводкой, если есть очки): ВСЕ 6 атрибутов +1.\n\n" +
                    "Формулы: 1 Сила = 5 атаки; 1 Живучесть = 25 HP; 1 Выносливость = 0.5 HP/сек и 0.1 защиты; " +
                    "1 Ловкость = 0.1 ск. атаки (после капа 4.0 — идёт в шанс крита); 1 Мудрость = 15 магии; " +
                    "1 Сила воли = 0.5 маны/сек и 0.1 ск. атаки.\n" +
@@ -942,7 +922,7 @@ public class HeroBottomPanelUI : MonoBehaviour
         }
 
         string learn = lvl <= 0
-            ? "\n\n⚠ НЕ ИЗУЧЕН — клик по кнопке или оранжевому «+» выучит (тестовый режим: учение с любого уровня; по диздоку — с 5-го).\n"
+            ? "\n\n⚠ НЕ ИЗУЧЕН — клик по кнопке выучит (тестовый режим: учение с любого уровня; по диздоку — с 5-го).\n"
             : "\n\nКлик по кнопке: есть очки — прокачка, нет очков — использование.\n";
 
         switch (id)
@@ -1102,21 +1082,6 @@ public class SlotClick : MonoBehaviour, IPointerClickHandler
     {
         if (owner != null && eventData.button == PointerEventData.InputButton.Left)
             owner.OnSlotClicked(slotIndex);
-    }
-}
-
-public class PlusClick : MonoBehaviour, IPointerClickHandler
-{
-    /// <summary>Кадр последнего клика по "+" — чтобы клик не прокинулся в кнопку навыка под ним.</summary>
-    public static int lastPlusClickFrame = -1;
-
-    public AndronSkills.SkillId skillId;
-
-    public void OnPointerClick(PointerEventData eventData)
-    {
-        var panel = GetComponentInParent<HeroBottomPanelUI>();
-        if (panel != null && eventData.button == PointerEventData.InputButton.Left)
-            panel.OnPlusClicked(skillId);
     }
 }
 
