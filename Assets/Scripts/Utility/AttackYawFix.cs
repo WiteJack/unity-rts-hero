@@ -33,9 +33,23 @@ public class AttackYawFix : MonoBehaviour
     private float restoreAtTime;
     private bool warnedNoRoot; // чтобы не спамить логом каждую атаку
 
+    [Header("ОБНОВЛЕНИЕ 70: гарантия выхода героя из боя по клику")]
+    [Tooltip("Пока герою отдан приказ движения (клик по земле/врагу), каждый кадр восстанавливаем его путь: BattleAI (ResetPath в бою) больше не может «запереть» героя в бою. У обычных мобов HeroMovement нет — блок молчит. Поворот модельки во время атаки НЕ изменён.")]
+    public bool fixHeroCombatExit = true;
+
+    private NavMeshAgent moveAgent;
+    private HeroMovement heroMove;
+    private bool wasMovingByOrder;
+
     void Awake()
     {
         if (visualRoot == null) visualRoot = ResolveVisualRoot();
+
+        // ОБНОВЛЕНИЕ 70: агента и HeroMovement ищем на юните (компонент может висеть на корне модельки)
+        moveAgent = GetComponent<NavMeshAgent>();
+        if (moveAgent == null) moveAgent = GetComponentInParent<NavMeshAgent>();
+        heroMove = GetComponent<HeroMovement>();
+        if (heroMove == null) heroMove = GetComponentInParent<HeroMovement>();
     }
 
     // Выбор объекта для поворота: сам объект с компонентом, либо авто-поиск модельки,
@@ -95,6 +109,37 @@ public class AttackYawFix : MonoBehaviour
     void LateUpdate()
     {
         if (rotated && Time.time >= restoreAtTime) Restore();
+
+        // ОБНОВЛЕНИЕ 70: почему герой «не мог выйти из боя».
+        // В рукопашном бою BattleAI каждый кадр делает agent.ResetPath() — он убивал путь, заданный кликом,
+        // пока тот ещё считался (pathPending). Раньше героя спасала ветка восстановления пути в
+        // CombatRangeStopper, но Обновление 54 добавило туда ранний выход для СТОЯЩИХ юнитов
+        // (нет пути и нет pending — выходим ДО ветки героя). Итог: путь клика убит и не восстанавливается,
+        // герой навсегда заперт в бою. Лечим здесь, в фикс-файле: пока у героя есть приказ движения,
+        // LateUpdate-ом (это ПОСЛЕ BattleAI) гарантируем путь к точке приказа. Как только путь построен,
+        // BattleAI сам видит agent.hasPath у героя и сбрасывает цель — бой прерван. У мобов HeroMovement
+        // нет, поэтому на них блок не работает вовсе.
+        if (!fixHeroCombatExit || heroMove == null || moveAgent == null) return;
+        if (!heroMove.isMovingByOrder)
+        {
+            wasMovingByOrder = false;
+            return;
+        }
+        if (!moveAgent.isOnNavMesh) return;
+
+        if (!wasMovingByOrder)
+        {
+            wasMovingByOrder = true;
+            Debug.Log("[ВЫХОД ИЗ БОЯ] " + name + ": приказ движения получен — путь героя держим вне боя (точка: " + heroMove.lastOrderPoint + ")");
+        }
+
+        moveAgent.isStopped = false;
+        moveAgent.updateRotation = true;
+        if (!moveAgent.pathPending &&
+            (!moveAgent.hasPath || (moveAgent.destination - heroMove.lastOrderPoint).sqrMagnitude > 0.0025f))
+        {
+            moveAgent.SetDestination(heroMove.lastOrderPoint);
+        }
     }
 
     void OnDisable()
