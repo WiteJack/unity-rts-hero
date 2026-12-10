@@ -174,6 +174,29 @@ public class HeroAttackYawFix : AttackYawFix
         return best;
     }
 
+    /// <summary>Автопоиск модельки героя (Обновление 63: метод потерялся при рерайте Об.61 — CS0103,
+    /// консоль была красная и скрипт не компилировался). Порядок: прямой ребёнок корня с моделью
+    /// (SkinnedMeshRenderer/MeshRenderer/Animator) > корень ветки, в которой лежит Animator.</summary>
+    private Transform FindHeroModel()
+    {
+        foreach (Transform child in transform)
+        {
+            if (child.GetComponentInChildren<SkinnedMeshRenderer>() != null ||
+                child.GetComponentInChildren<MeshRenderer>() != null ||
+                child.GetComponentInChildren<Animator>() != null)
+            {
+                return child;
+            }
+        }
+
+        var anim = GetComponentInChildren<Animator>();
+        if (anim != null && anim.transform != transform)
+        {
+            return anim.transform;
+        }
+        return null;
+    }
+
     private void LogAim(Transform target, Vector3 dir)
     {
         aimLogTimer -= Time.deltaTime;
