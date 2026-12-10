@@ -39,8 +39,9 @@ public class TowerAttack : MonoBehaviour
         myStats = GetComponent<UnitStats>();
 
         // Создаём один общий URP Unlit материал для снарядов башни (работает быстро даже при 500 врагах)
-        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
+        // ОБНОВЛЕНИЕ 51: RuntimeShader — шейдер из Assets/Resources/Shaders/ гарантированно попадает
+        // в билд (Shader.Find по URP/Unlit в билде возвращает null из-за стриппинга шейдеров).
+        Shader unlitShader = RuntimeShader.EffectUnlit();
 
         if (unlitShader != null)
         {
@@ -203,19 +204,33 @@ public class TowerAttack : MonoBehaviour
         }
     }
 
+    // ОБНОВЛЕНИЕ 46: удар через шину боевых событий — проки снаряжения героя видят попадания пуль/ядер
+    private float DealViaBus(GameObject targetGo, float damage, System.Func<float, float> takeDamage)
+    {
+        var ev = new DamageEvent { source = gameObject, target = targetGo, amount = damage, isPhysical = true };
+        CombatEventBus.PublishBefore(ev);
+        float dealt = takeDamage(ev.amount);
+        if (dealt > 0f)
+        {
+            ev.dealt = dealt;
+            CombatEventBus.PublishAfter(ev);
+        }
+        return dealt;
+    }
+
     private void DealDamageToTransform(Transform target, float damage)
     {
         UnitStats uStats = target.GetComponentInParent<UnitStats>();
         if (uStats != null && !uStats.isDead)
         {
-            uStats.TakeDamage(damage);
+            DealViaBus(uStats.gameObject, damage, d => uStats.TakeDamage(d));
             return;
         }
 
         HeroStats hStats = target.GetComponentInParent<HeroStats>();
         if (hStats != null && !hStats.isDead)
         {
-            hStats.TakeDamage(damage);
+            DealViaBus(hStats.gameObject, damage, d => hStats.TakeDamage(d));
         }
     }
 
@@ -224,14 +239,14 @@ public class TowerAttack : MonoBehaviour
         UnitStats uStats = col.GetComponentInParent<UnitStats>();
         if (uStats != null && !uStats.isDead)
         {
-            uStats.TakeDamage(damage);
+            DealViaBus(uStats.gameObject, damage, d => uStats.TakeDamage(d));
             return;
         }
 
         HeroStats hStats = col.GetComponentInParent<HeroStats>();
         if (hStats != null && !hStats.isDead)
         {
-            hStats.TakeDamage(damage);
+            DealViaBus(hStats.gameObject, damage, d => hStats.TakeDamage(d));
         }
     }
 
