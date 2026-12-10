@@ -399,6 +399,16 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 
 Инструментарий видео: gdown по id; ffmpeg через imageio_ffmpeg.get_ffmpeg_exe(); нарезка fps=30 + crop и контактные листы PIL (4×3 по 561px); vision мелких листов ненадёжен — зумить кропы и перепроверять метрикой mean abs diff по зоне героя (всплески = моменты ударов).
 
+## Обновление 62 — удалён зомби-стабилизатор из SmoothUnitFacing; корневая причина поведения зомби найдена в графе аниматора
+
+Владелец прислал 8 скриншотов зомби (NavMeshAgent, клипы, Animator Controller) и сказал: «смысла нету этого фикса для зомби» → по выбору владельца SmoothUnitFacing.cs возвращён байт-в-байт к состоянию Об.57 (git show 0f46328:… > файл, проверка байт-в-байт). smoothSpeedParam/nudgeDeadZone/logStalls Об.60 удалены (откат коммита 851e9b9), сглаживание поворота Об.57 осталось. Коммит 52982d4.
+
+КОРНЕВАЯ ПРИЧИНА «зомби тупят/стопорятся/колбасятся» (по скриншотам): в Animator Controller зомби у состояния Zombie_Attack НЕТ выхода в Zombie_Idle/Zombie_Run — только Zombie_Attack → Zombie_Death. Клип Zombie_Attack 4.633 с, Loop Time выкл → зомби входит в атаку, отыгрывает клип и ЗАСТРЁВАЕТ в последнем кадре до смерти; повторный триггер OnAttack перезапускает клип с начала («колбасит»). Чинится в редакторе (ассеты аниматора не в репо): переход Zombie_Attack → Zombie_Idle, Has Exit Time = вкл, Exit Time ~0.9, Transition Duration 0.1, БЕЗ условий; далее Idle→Run сработает по Speed > 0.1 сам. Опционально: в состоянии Zombie_Attack поставить Multiplier = AttackSpeedMult (UnitStats ставит параметр по конвенции Об.52) — иначе клип 4.6 с играет в 1x и обрывается перезапуском каждый кулдаун.
+
+Инфо о зомби из скриншотов (для памяти): NavMeshAgent — Speed 1, Angular Speed 120, Acceleration 8, Stopping Distance 1.5, Auto Braking, Avoidance Quality None, Radius 0.5 (CombatRangeStopper в рантайме ставит stoppingDistance=0). Клипы: Zombie_Idle 4.233 с (луп), Zombie_Run 4.033 с (луп, In Place, Average Velocity 0 — при скорости агента 1 м/с цикл шага растянут, походка «плывущая»), Zombie_Attack 4.633 с (без лупа), Zombie_Death 2.967 с. Все клипы: Root Transform Rotation/Position — Bake Into Pose вкл. Переходы: Entry→Idle; Idle→Run (Speed > 0.1); Run→Idle (Speed < 0.1); оба Fixed Duration 0.1, Has Exit Time выкл; Idle→Attack; Attack→Death; Any State→Death. Параметр Speed используется ТОЛЬКО как условие переходов (0.1), НЕ как множитель времени состояний. Idle↔Run с порогом 0.1 и duration 0.1 чувствительны к дёрганью Speed — но после починки выхода из Attack это не критично.
+
+Грабля: assert в скрипте дописывания PR #1 должен проверять ЗАГОЛОВОК секции ('## Обновление NN —'), а не голую фразу «Обновление NN» — в прошлой секции была строка «Следующий идентификатор — Обновление 61», и assert на Об.61 ложно падал.
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
