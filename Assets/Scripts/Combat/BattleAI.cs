@@ -52,14 +52,6 @@ public class BattleAI : MonoBehaviour
     // AttackYawFix вешается вручную только на проблемных юнитов; здесь его нет — ничего не меняется.
     private AttackYawFix yawFix;
 
-    // Обновление 56: автоопределённая реальная длина attack-клипа (-1 = ещё не измерена).
-    // С Об.52 множитель скорости атаки = currentSpeed * baseAttackClipLength, но поле
-    // baseAttackClipLength РУЧНОЕ (по умолчанию 1.5): если реальный клип короче, анимация
-    // атаки играла быстрее положенного (у зомби выглядело как «ускоренная анимация»).
-    // Теперь длина измеряется один раз после первой атаки (LearnAttackClipLength).
-    private float learnedAttackClipLength = -1f;
-    private Coroutine clipLearnRoutine;
-
     // ОБНОВЛЕНИЕ 28 (A1): перехватчики кадра удара (например, волна Ярости короля)
     private System.Collections.Generic.List<IAttackHitInterceptor> interceptors = new System.Collections.Generic.List<IAttackHitInterceptor>();
     private bool hasShooter; // есть ShooterProjectileAttack → юнит считается дальником
@@ -198,17 +190,11 @@ public class BattleAI : MonoBehaviour
                         // поэтому установка ДО вызова терялась (порядок как в AndronSkills.CastSkill).
                         myHeroStats.PlayAttackAnimation();
 
-                        // Обновление 56: множитель считаем от РЕАЛЬНОЙ длины attack-клипа,
-                        // а не от ручного поля baseAttackClipLength (при расхождении анимация
-                        // атаки играла быстрее/медленнее положенного).
-                        float clipLen = learnedAttackClipLength > 0f ? learnedAttackClipLength : baseAttackClipLength;
-                        if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * clipLen);
-                        if (anim != null && learnedAttackClipLength <= 0f && clipLearnRoutine == null)
-                            clipLearnRoutine = StartCoroutine(LearnAttackClipLength(currentSpeed));
+                        // Обновление 56б (откат Об.56/56а): AttackSpeedMult здесь больше НЕ трогаем —
+                        // PlayAttackAnimation сам ставит множитель (attackSpeed = 1), анимация атаки
+                        // играет в натуральной скорости, как до всех патчей.
 
-                        // Обновление 55: доворот модельки на время атаки.
-                        // Множитель = currentSpeed * baseAttackClipLength, значит реальная
-                        // длительность клипа = baseAttackClipLength / (currentSpeed * baseAttackClipLength) = 1 / currentSpeed.
+                        // Обновление 55: доворот модельки на время атаки (длительность = кулдаун атаки 1 / currentSpeed).
                         if (yawFix != null) yawFix.BeginAttack(1f / Mathf.Max(0.01f, currentSpeed));
                     }
                     // МОБ/ЗОМБИ: Фиксированная скорость + синхронизация анимации
@@ -223,11 +209,7 @@ public class BattleAI : MonoBehaviour
                         // и синхронизация анимации с кулдауном не работала (порядок как в AndronSkills.CastSkill).
                         myUnitStats.PlayAttackAnimation();
 
-                        // Обновление 56: множитель от РЕАЛЬНОЙ длины attack-клипа (см. ветку героя)
-                        float clipLen = learnedAttackClipLength > 0f ? learnedAttackClipLength : baseAttackClipLength;
-                        if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * clipLen);
-                        if (anim != null && learnedAttackClipLength <= 0f && clipLearnRoutine == null)
-                            clipLearnRoutine = StartCoroutine(LearnAttackClipLength(currentSpeed));
+                        // Обновление 56б (откат Об.56/56а): AttackSpeedMult не трогаем (см. ветку героя).
 
                         // Обновление 55: доворот модельки на время атаки (длительность = 1 / currentSpeed, см. ветку героя)
                         if (yawFix != null) yawFix.BeginAttack(1f / Mathf.Max(0.01f, currentSpeed));
@@ -255,53 +237,6 @@ public class BattleAI : MonoBehaviour
                 }
             }
         }
-    }
-
-    // Обновление 56: автоопределение реальной длины attack-клипа (один раз на юнита).
-    // AnimationClip.length — длина ассета, от множителя скорости НЕ зависит,
-    // поэтому её можно снять у Animator'а во время первой атаки.
-    private System.Collections.IEnumerator LearnAttackClipLength(float attackSpeedUsed)
-    {
-        if (anim == null) { clipLearnRoutine = null; yield break; }
-        int preHash = anim.GetCurrentAnimatorStateInfo(0).fullPathHash;
-        yield return null; // даём Animator'у обработать триггер OnAttack
-
-        // ждём переключения в состояние атаки (страховка — не дольше 0.5 с)
-        float deadline = Time.time + 0.5f;
-        while (Time.time < deadline && anim != null &&
-               anim.GetCurrentAnimatorStateInfo(0).fullPathHash == preHash)
-        {
-            yield return null;
-        }
-        if (anim == null) { clipLearnRoutine = null; yield break; }
-        if (anim.IsInTransition(0)) yield return null; // даём бленде войти в атаку
-
-        var infos = anim.GetCurrentAnimatorClipInfo(0);
-        if (infos != null && infos.Length > 0)
-        {
-            // Обновление 56а (хотфикс): у AnimatorClipInfo поля .clip и .weight (поля .clips не существует —
-            // это была ошибка компиляции CS1061). При бленде клипов может быть несколько — берём с максимальным весом.
-            AnimationClip attackClip = null;
-            float bestWeight = -1f;
-            for (int i = 0; i < infos.Length; i++)
-            {
-                if (infos[i].clip != null && infos[i].weight > bestWeight)
-                {
-                    bestWeight = infos[i].weight;
-                    attackClip = infos[i].clip;
-                }
-            }
-
-            float len = attackClip != null ? attackClip.length : -1f;
-            if (len > 0.01f)
-            {
-                learnedAttackClipLength = len;
-                // текущая атака ещё играет — сразу поправим её множитель, чтобы и первый удар шёл в правильной скорости
-                anim.SetFloat("AttackSpeedMult", attackSpeedUsed * len);
-                Debug.Log("[АНИМАЦИЯ АТАКИ] " + gameObject.name + ": реальная длина attack-клипа " + len.ToString("0.00") + " с — множитель скорости атаки теперь считается от неё (ручное поле baseAttackClipLength больше не влияет).");
-            }
-        }
-        clipLearnRoutine = null;
     }
 
     // Единый ивент удара в кадре анимации для Героя и Моба
