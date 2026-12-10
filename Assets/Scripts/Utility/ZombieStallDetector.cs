@@ -23,6 +23,10 @@ using UnityEngine.AI;
 ///
 /// Компонент вешается на корень зомби (рядом с BattleAI). После подтверждения причины по логам
 /// [СТОПОР-ЗОМБИ] ... РАЗБЛОКИРОВКА будет сделан точечный фикс; компонент можно оставить или снять.
+///
+/// Обновление 67: исправлена причина «путь СБРОШЕН при живой цели дальше attackRange» — она врала,
+/// когда цель ВНУТРИ attackRange (цель 1.98 м при range 2.0). Это боевая стойка BattleAI (ResetPath
+/// в кадре атаки) и она теперь логируется отдельной формулировкой, а не как подозреваемый.
 /// </summary>
 public class ZombieStallDetector : MonoBehaviour
 {
@@ -216,7 +220,12 @@ public class ZombieStallDetector : MonoBehaviour
         float targetFlatDist = target != null ? flat.magnitude : -1f;
 
         string reason;
-        if (enemyInStopRange && (target == null || targetDist > range))
+        bool targetInRange = target != null && targetDist <= range;
+        if (targetInRange)
+        {
+            reason = "цель В радиусе атаки и путь сброшен — так выглядит боевая стойка BattleAI (он сам делает ResetPath в кадре атаки): если зомби машет руками — это НОРМА, а не стопор; если стоит БЕЗ замаха — пришли скриншот этого лога";
+        }
+        else if (enemyInStopRange && target != null)
         {
             reason = "ГЛАВНЫЙ ПОДОЗРЕВАЕМЫЙ: враг в зоне стоппера (attackRange − 0.05), но цель BattleAI дальше attackRange — стоппер обнуляет скорость, BattleAI только заново задаёт путь (зомби заморожен на границе)";
         }

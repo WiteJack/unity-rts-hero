@@ -1,37 +1,84 @@
 using UnityEngine;
 
 /// <summary>
-/// Обновление 65: геройский фикс поворота атаки — тонкая обёртка над AttackYawFix.
+/// Обновление 67: доворот модельки героя ВО ВРЕМЯ АНИМАЦИИ атаки — КАЖДЫЙ кадр.
 ///
-/// История: версия Об.61 (режим FaceTarget — непрерывное наведение модельки на врага) провалилась
-/// на тесте владельца: (1) она каждый кадр писала model.localRotation, а базовый BeginAttack/Restore
-/// в момент атаки запоминает текущий поворот и возвращает его ПОЗЖЕ — устаревшее значение
-/// восстанавливалось, когда герой уже шёл, и герой «шёл задом»; (2) FaceTarget принудительно
-/// обнулял attackYawOffset — доворот клипа атаки не применялся вовсе. Кроме того, прежние тесты ±90
-/// владелец делал на версии со сломанным Awake (Об.55-баг: наследник прятал базовый Awake, visualRoot
-/// всегда null) — статичный доворот реально не проверен ни разу.
+/// Почему не работали прошлые версии (Об.61/Об.65): доворот ставился ОДИН РАЗ в кадр старта атаки
+/// (BeginAttack), а Animator в том же кадре пишет поворот клипом (Root Transform Rotation,
+/// Bake Into Pose — см. клип Andron_Attack) и ЗАТИРАЕТ нашу запись. Тесты ±90° шли на этой
+/// сломанной версии — «что 90, что −90 не работает», потому что не работало вообще ничего.
 ///
-/// РЕШЕНИЕ: оставлена ровно та механика, что просил владелец — на время клипа атаки моделька
-/// доворачивается на heroAttackYawOffset градусов и возвращается обратно. Вся базовая механика
-/// (поиск модельки, поворот, возврат) — в AttackYawFix, здесь ТОЛЬКО прокидывание угла из
-/// сериализованного поля владельца. Никаких своих Awake/LateUpdate — базовые Awake/OnDisable
-/// должны работать сами (грабля Об.61: наследник, прячущий Awake базы, ломает базу).
+/// Как теперь: LateUpdate (выполняется ПОСЛЕ обновления аниматора) пока играет клип атаки
+/// (имя клипа содержит «ttack»: Andron_Attack / Zombie_Attack / Attack ...) держит
+/// visualRoot.localRotation = захваченный_поворот * Euler(0, доворот, 0) КАЖДЫЙ кадр —
+/// аниматор больше не может затереть поворот, наша запись всегда последняя в кадре.
+/// Клип закончился/перешёл в Idle — возвращаем захваченный «чистый» поворот.
 ///
-/// Как пользоваться: в инспекторе HeroAttackYawFix выставить Hero Attack Yaw Offset = 90;
-/// если замах всё ещё вбок — попробовать -90. BattleAI сам вызывает BeginAttack в кадр старта атаки.
+/// Базовый AttackYawFix НЕ тронут (воля владельца): его BeginAttack/Restore работают как раньше,
+/// наша покадровая запись просто перекрывает результат в том же кадре.
 /// </summary>
 public class HeroAttackYawFix : AttackYawFix
 {
-    [Header("Обновление 65 — статичный доворот на время клипа атаки")]
-    [Tooltip("Доворот модельки во время атаки, градусы. 90 или -90 — подобрать по видео (старое имя поля сохранено, значение из инспектора не потеряется).")]
-    [SerializeField] private float heroAttackYawOffset = 0f;
+    [Header("Обновление 67 — покадровый доворот на время клипа атаки")]
+    [Tooltip("Доворот модельки во время анимации атаки, градусы. Если в инспекторе 0 — поставь 90; если моделька повернулась не в ту сторону — поставь -90. (Старое имя поля сохранено, значение из инспектора не потеряется.)")]
+    [SerializeField] private float heroAttackYawOffset = 90f;
+
+    private Animator animator;
+    private Quaternion idleLocalRotation;   // «чистый» поворот модельки вне атаки (захват каждый кадр вне атаки)
+    private bool overriding;
 
     private void Start()
     {
-        // базовый Awake уже отработал и нашёл модельку (visualRoot) — прокидываем угол владельца
-        attackYawOffset = heroAttackYawOffset;
+        attackYawOffset = heroAttackYawOffset; // синхронизируем с базой, чтобы её одиночная запись совпадала с нашей
+        animator = GetComponentInChildren<Animator>();
+        Debug.Log("[ПОВОРОТ АТАКИ] " + name + ": доворот атаки = " + heroAttackYawOffset.ToString("0") +
+                  "° (покадрово, пока играет клип атаки), моделька = '" +
+                  (visualRoot != null ? visualRoot.name : "НЕ НАЙДЕНА (проверь, что Animator есть у дочерней модельки)") +
+                  "', аниматор = " + (animator != null ? animator.name : "НЕ НАЙДЕН (покадровый доворот работать не будет!)"));
+    }
 
-        Debug.Log("[ПОВОРОТ АТАКИ] " + name + ": доворот атаки = " + heroAttackYawOffset.ToString("0") + "°, моделька = '" +
-                  (visualRoot != null ? visualRoot.name : "НЕ НАЙДЕНА (проверь, что Animator есть у дочерней модельки)") + "'");
+    private void LateUpdate()
+    {
+        if (visualRoot == null) return;
+
+        if (IsAttackClipPlaying())
+        {
+            overriding = true;
+            // пишем ПОСЛЕ аниматора каждый кадр — клип не может затереть
+            visualRoot.localRotation = idleLocalRotation * Quaternion.Euler(0f, heroAttackYawOffset, 0f);
+        }
+        else if (overriding)
+        {
+            visualRoot.localRotation = idleLocalRotation; // клип кончился — возвращаем «чистый» поворот
+            overriding = false;
+        }
+        else
+        {
+            idleLocalRotation = visualRoot.localRotation; // постоянный захват «чистого» поворота вне атаки
+        }
+    }
+
+    // играет ли сейчас клип атаки: имя клипа содержит «ttack» (Attack / attack в любом имени:
+    // Andron_Attack, Zombie_Attack, Attack...). Idle/Run/Death не содержат — не срабатывают.
+    private bool IsAttackClipPlaying()
+    {
+        if (animator == null) return false;
+        var clips = animator.GetCurrentAnimatorClipInfo(0);
+        for (int i = 0; i < clips.Length; i++)
+        {
+            var clip = clips[i].clip;
+            if (clip != null && clip.name.Contains("ttack")) return true;
+        }
+        return false;
+    }
+
+    private void OnDisable()
+    {
+        // смерть/выключение юнита во время атаки — не оставляем модельку свёрнутой (респавн тем же объектом)
+        if (overriding && visualRoot != null)
+        {
+            visualRoot.localRotation = idleLocalRotation;
+            overriding = false;
+        }
     }
 }
