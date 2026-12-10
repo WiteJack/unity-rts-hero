@@ -3,20 +3,26 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// Обновление 64: диагностический логгер стопоров зомби (ОТДЕЛЬНЫЙ файл — BattleAI/CombatRangeStopper/
+/// Обновление 66: диагностика + АВТОРАЗБЛОКИРОВКА стопоров зомби (ОТДЕЛЬНЫЙ файл — BattleAI/CombatRangeStopper/
 /// EnemyMarchToBase НЕ тронуты, по правилу владельца «фиксы отдельным файлом»).
 ///
-/// Владелец уточнил: «зомби стопорятся во время движения» — НОВЫЙ баг, появился после починки атаки
-/// зомби (правки BattleAI Об.52/Об.54). Кандидаты по коду:
-///   1) Об.52: в chase-ветке BattleAI юнит каждые кадр переключается на врага в радиусе атаки,
-///      найденного по КОЛЛАЙДЕРУ, а ретаргет ищет по расстоянию до того же коллайдера — цель может
-///      флипать; плюс мёртвая зона 2.0–2.5 м (поворот жёстким LookRotation + SetDestination каждый кадр).
-///   2) CombatRangeStopper: обнуляет velocity каждый кадр, когда враг ближе attackRange − 0.05.
-///   3) Об.54: ретаргет раз в 0.3 с + ранний выход стоящих в CombatRangeStopper.
+/// Контекст от владельца: «у зомби с самого начала есть скрипты что надо идти на ратушу» — верно, EnemyMarchToBase
+/// старый скрипт и вне подозрений. Детектор Об.64 был ТОЛЬКО логгером и менять поведение не должен.
 ///
-/// Компонент вешается на корень зомби (рядом с BattleAI). Ловит момент «шёл → встал» и пишет в консоль
-/// [СТОПОР-ЗОМБИ] с точным состоянием агента и ПОДОЗРЕВАЕМОЙ причиной. Лог раз в 3 с на юнита.
-/// После диагностики компонент просто снимается с префаба — в билде он не нужен.
+/// МЕХАНИЗМ ЗАМОРОЗКИ (установлен по диффам BattleAI Об.52/54):
+///   CombatRangeStopper каждые кадр обнуляет velocity, когда враг ближе attackRange − 0.05 (по КОРНЮ юнита),
+///   а BattleAI НЕ бьёт, потому что его currentTarget дальше attackRange по коллайдеру (ратуша/герой за спиной
+///   ближнего врага, либо коллайдер-дистанция > attackRange при корневой ≤ attackRange). BattleAI при этом каждый
+///   кадр заново задаёт путь к цели (SetDestination в chase-ветке), который стоппер тут же сбрасывает.
+///   Итог: зомби заморожен на границе навсегда — не бьёт и не идёт.
+///
+/// ЛЕЧЕНИЕ: когда зомби стоит на границе радиуса атаки дольше unstuckDelay, а BattleAI не атакует
+/// (его цель дальше attackRange или её нет), детектор подталкивает агента к ближайшему врагу
+/// (agent.Move) — замкнутый круг «стоппер сбрасывает путь ↔ BattleAI заново задаёт» разрывается.
+/// Атакующего НЕ трогаем: если цель BattleAI в радиусе атаки, зомби бьёт и подталкивание не нужно.
+///
+/// Компонент вешается на корень зомби (рядом с BattleAI). После подтверждения причины по логам
+/// [СТОПОР-ЗОМБИ] ... РАЗБЛОКИРОВКА будет сделан точечный фикс; компонент можно оставить или снять.
 /// </summary>
 public class ZombieStallDetector : MonoBehaviour
 {
@@ -32,12 +38,25 @@ public class ZombieStallDetector : MonoBehaviour
     [Tooltip("Скорость агента выше которой юнит считается идущим, м/с.")]
     public float moveSpeed = 0.4f;
 
+    [Header("Авторазблокировка (Обновление 66)")]
+    [Tooltip("Подталкивать агента к врагу, когда стоппер держит на границе, а BattleAI не бьёт.")]
+    public bool autoUnstuck = true;
+
+    [Tooltip("Сколько секунд юнит должен простоять на границе радиуса атаки, прежде чем подтолкнуть, с.")]
+    public float unstuckDelay = 0.4f;
+
+    [Tooltip("Минимальный интервал между подталкиваниями, с.")]
+    public float nudgeInterval = 0.25f;
+
     private NavMeshAgent agent;
     private BattleAI battleAI;
     private FieldInfo targetField;           // currentTarget в BattleAI — приватный, читаем отражением (как EnemyMarchToBase)
     private bool wasMoving;
     private float stallTimer;
     private float lastLogTime = -10f;
+    private float unstuckTimer;
+    private float lastNudgeTime = -10f;
+    private float lastUnstuckLogTime = -10f;
     private Transform lastSeenTarget;
     private readonly System.Collections.Generic.List<float> flipTimes = new System.Collections.Generic.List<float>();
 
@@ -55,12 +74,16 @@ public class ZombieStallDetector : MonoBehaviour
 
     void Update()
     {
-        if (!logStalls || agent == null || battleAI == null) return;
+        if ((!logStalls && !autoUnstuck) || agent == null || battleAI == null) return;
 
         var myStats = GetComponentInParent<UnitStats>();
         if (myStats != null && myStats.isDead) return;
 
         float speed = agent.velocity.magnitude;
+
+        if (autoUnstuck) TryUnstuck(speed);
+
+        if (!logStalls) return;
 
         // учёт флипов цели: сколько раз сменился объект цели за последние 2 с
         Transform target = targetField != null ? targetField.GetValue(battleAI) as Transform : null;
@@ -99,6 +122,73 @@ public class ZombieStallDetector : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Авторазблокировка: если зомби стоит на границе радиуса атаки дольше unstuckDelay, а BattleAI
+    /// не атакует (его цель дальше attackRange или её нет) — подталкиваем агента к ближайшему врагу.
+    /// Атакующего не трогаем и стоящих вдали от врагов не трогаем.
+    /// </summary>
+    private void TryUnstuck(float speed)
+    {
+        Transform enemy = FindNearestEnemyRoot();
+        if (enemy == null) { unstuckTimer = 0f; return; }
+
+        float d = Vector3.Distance(transform.position, enemy.position);
+        if (d > battleAI.attackRange + 0.5f) { unstuckTimer = 0f; return; } // стоим не на границе — не вмешиваемся
+
+        // НЕ мешаем атакующему: если цель BattleAI в радиусе атаки — зомби бьёт, подталкивание не нужно
+        Transform target = targetField != null ? targetField.GetValue(battleAI) as Transform : null;
+        if (target != null && Vector3.Distance(transform.position, target.position) <= battleAI.attackRange)
+        {
+            unstuckTimer = 0f;
+            return;
+        }
+
+        if (speed > 0.15f) { unstuckTimer = 0f; return; } // уже движется — не вмешиваемся
+
+        unstuckTimer += Time.deltaTime;
+        if (unstuckTimer < unstuckDelay) return;                    // стопор ещё не устоялся
+        if (Time.time - lastNudgeTime < nudgeInterval) return;      // не чаще nudgeInterval
+        if (!agent.isOnNavMesh) return;                             // на NavMesh только через Warp — пропускаем
+
+        Vector3 dir = enemy.position - transform.position;
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.0001f) return;
+        agent.Move(dir.normalized * Mathf.Max(0.5f, agent.speed) * nudgeInterval);
+        lastNudgeTime = Time.time;
+
+        if (Time.time - lastUnstuckLogTime > 3f)
+        {
+            lastUnstuckLogTime = Time.time;
+            Debug.Log("[СТОПОР-ЗОМБИ] " + name + ": РАЗБЛОКИРОВКА — подталкиваю к '" + enemy.name +
+                      "' (дистанция " + d.ToString("F2") + " м при attackRange " + battleAI.attackRange.ToString("F1") +
+                      " м; цель BattleAI: '" + (target != null ? target.name : "нет") + "'). " +
+                      "Стоппер держит на границе, BattleAI не бьёт — если такие логи сыплются постоянно, причина подтверждена.");
+        }
+    }
+
+    /// <summary>Ближайший живой вражеский корень (HeroStats/UnitStats) в радиусе атаки + 0.5, по 3D-дистанции.</summary>
+    private Transform FindNearestEnemyRoot()
+    {
+        int hits = Physics.OverlapSphereNonAlloc(transform.position, battleAI.attackRange + 0.5f, buffer);
+        Transform best = null;
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < hits; i++)
+        {
+            var col = buffer[i];
+            if (col == null || col.gameObject == gameObject) continue;
+            if (!IsEnemy(col.gameObject.layer)) continue;
+            var hero = col.GetComponentInParent<HeroStats>();
+            var unit = col.GetComponentInParent<UnitStats>();
+            if (hero == null && unit == null) continue;
+            if (hero != null && hero.isDead) continue;
+            if (unit != null && unit.isDead) continue;
+            Transform root = hero != null ? hero.transform : unit.transform;
+            float dd = Vector3.Distance(transform.position, root.position);
+            if (dd < bestDist) { bestDist = dd; best = root; }
+        }
+        return best;
+    }
+
     private void LogStall(Transform target)
     {
         float range = battleAI.attackRange;
@@ -111,30 +201,32 @@ public class ZombieStallDetector : MonoBehaviour
         }
 
         // враг в радиусе стоппера (attackRange − 0.05)?
+        Transform nearEnemy = FindNearestEnemyRoot();
         bool enemyInStopRange = false;
-        int hits = Physics.OverlapSphereNonAlloc(transform.position, range + 0.5f, buffer);
-        for (int i = 0; i < hits; i++)
+        float nearDist = -1f;
+        if (nearEnemy != null)
         {
-            var col = buffer[i];
-            if (col == null || col.gameObject == gameObject) continue;
-            var hero = col.GetComponentInParent<HeroStats>();
-            var unit = col.GetComponentInParent<UnitStats>();
-            if (hero == null && unit == null) continue;
-            if (hero != null && hero.isDead) continue;
-            if (unit != null && unit.isDead) continue;
-            if (!IsEnemy(col.gameObject.layer)) continue;
-            float d = Vector3.Distance(transform.position, col.transform.position);
-            if (d <= range - 0.05f) enemyInStopRange = true;
+            nearDist = Vector3.Distance(transform.position, nearEnemy.position);
+            if (nearDist <= range - 0.05f) enemyInStopRange = true;
         }
 
+        // дистанция до цели по XZ (коллайдеры приподняты — 3D-дистанция больше корневой)
+        Vector3 flat = target != null ? target.position - transform.position : Vector3.zero;
+        flat.y = 0f;
+        float targetFlatDist = target != null ? flat.magnitude : -1f;
+
         string reason;
-        if (target == null)
+        if (enemyInStopRange && (target == null || targetDist > range))
+        {
+            reason = "ГЛАВНЫЙ ПОДОЗРЕВАЕМЫЙ: враг в зоне стоппера (attackRange − 0.05), но цель BattleAI дальше attackRange — стоппер обнуляет скорость, BattleAI только заново задаёт путь (зомби заморожен на границе)";
+        }
+        else if (target == null && enemyInStopRange)
+        {
+            reason = "цели нет, но рядом враг — стоппер держит, марш на ратушу (EnemyMarchToBase) не управляет агентом";
+        }
+        else if (target == null)
         {
             reason = "цели нет — BattleAI не задаёт путь (марш ведёт EnemyMarchToBase раз в 0.5 с)";
-        }
-        else if (enemyInStopRange && targetDist <= range + 0.5f)
-        {
-            reason = "враг в зоне стоппера (attackRange − 0.05) — CombatRangeStopper обнуляет velocity, BattleAI держит на границе 2.0–2.5 м";
         }
         else if (!agent.hasPath && !agent.pathPending)
         {
@@ -155,7 +247,9 @@ public class ZombieStallDetector : MonoBehaviour
 
         Debug.Log("[СТОПОР-ЗОМБИ] " + name + ": " + reason +
                   " | цель='" + targetName + "' (" + (targetDist < 0 ? "—" : targetDist.ToString("F2") + " м") +
-                  "), attackRange=" + range.ToString("F1") +
+                  ", по XZ " + (targetFlatDist < 0 ? "—" : targetFlatDist.ToString("F2") + " м") + ")" +
+                  ", ближайший враг='" + (nearEnemy != null ? nearEnemy.name : "нет") + "' (" + (nearDist < 0 ? "—" : nearDist.ToString("F2") + " м") + ")" +
+                  ", attackRange=" + range.ToString("F1") +
                   ", hasPath=" + agent.hasPath +
                   ", pathPending=" + agent.pathPending +
                   ", isStopped=" + agent.isStopped +
