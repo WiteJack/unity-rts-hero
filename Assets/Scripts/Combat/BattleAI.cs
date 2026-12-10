@@ -47,6 +47,11 @@ public class BattleAI : MonoBehaviour
     private static readonly Collider[] scanBuffer = new Collider[64];
     private float nextScanTime;
 
+    // Обновление 55: доворот модельки во время атаки (attack-клипы некоторых юнитов
+    // запечены с разворотом на ~90° — idle/бег правильные, замах свёрнут). Компонент
+    // AttackYawFix вешается вручную только на проблемных юнитов; здесь его нет — ничего не меняется.
+    private AttackYawFix yawFix;
+
     // ОБНОВЛЕНИЕ 28 (A1): перехватчики кадра удара (например, волна Ярости короля)
     private System.Collections.Generic.List<IAttackHitInterceptor> interceptors = new System.Collections.Generic.List<IAttackHitInterceptor>();
     private bool hasShooter; // есть ShooterProjectileAttack → юнит считается дальником
@@ -77,6 +82,9 @@ public class BattleAI : MonoBehaviour
         hasShooter = GetComponent<ShooterProjectileAttack>() != null;
         interceptors.AddRange(GetComponents<IAttackHitInterceptor>());
         interceptors.AddRange(GetComponentsInChildren<IAttackHitInterceptor>());
+
+        // Обновление 55: фикс поворота модельки во время атаки (если компонент навешан)
+        yawFix = GetComponentInChildren<AttackYawFix>();
 
         if (agent != null) agent.updateRotation = true; 
     }
@@ -182,6 +190,11 @@ public class BattleAI : MonoBehaviour
                         // поэтому установка ДО вызова терялась (порядок как в AndronSkills.CastSkill).
                         myHeroStats.PlayAttackAnimation();
                         if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * baseAttackClipLength);
+
+                        // Обновление 55: доворот модельки на время атаки.
+                        // Множитель = currentSpeed * baseAttackClipLength, значит реальная
+                        // длительность клипа = baseAttackClipLength / (currentSpeed * baseAttackClipLength) = 1 / currentSpeed.
+                        if (yawFix != null) yawFix.BeginAttack(1f / Mathf.Max(0.01f, currentSpeed));
                     }
                     // МОБ/ЗОМБИ: Фиксированная скорость + синхронизация анимации
                     else if (myUnitStats != null)
@@ -195,6 +208,9 @@ public class BattleAI : MonoBehaviour
                         // и синхронизация анимации с кулдауном не работала (порядок как в AndronSkills.CastSkill).
                         myUnitStats.PlayAttackAnimation();
                         if (anim != null) anim.SetFloat("AttackSpeedMult", currentSpeed * baseAttackClipLength);
+
+                        // Обновление 55: доворот модельки на время атаки (длительность = 1 / currentSpeed, см. ветку героя)
+                        if (yawFix != null) yawFix.BeginAttack(1f / Mathf.Max(0.01f, currentSpeed));
                     }
                 }
             }
