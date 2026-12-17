@@ -91,8 +91,9 @@ public class ExplosionRunner : MonoBehaviour
 
     private IEnumerator ExplosionRoutine(Vector3 center, float maxScale, Color color, int debrisCount)
     {
-        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
+        // ОБНОВЛЕНИЕ 51: RuntimeShader — шейдер из Assets/Resources/Shaders/ гарантированно попадает
+        // в билд (Shader.Find по URP/Unlit в билде возвращает null из-за стриппинга шейдеров).
+        Shader unlitShader = RuntimeShader.EffectUnlit();
 
         Material boomMat = null;
         if (unlitShader != null)
