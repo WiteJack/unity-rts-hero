@@ -16,6 +16,9 @@ using UnityEngine;
 /// длительность клипа; компонент возвращает поворот, когда клип отыграл.
 /// Юниты без этого компонента не затронуты.
 /// </summary>
+// Обновление 77: порядок исполнения 32000 — Update/LateUpdate этого скрипта идут ПОСЛЕ BattleAI и
+// CombatRangeStopper, иначе они успевают перетереть наш агент в том же кадре.
+[DefaultExecutionOrder(32000)]
 public class AttackYawFix : MonoBehaviour
 {
     [Header("Поворот во время атаки")]
@@ -41,6 +44,11 @@ public class AttackYawFix : MonoBehaviour
     private HeroMovement heroMove;
     private bool wasMovingByOrder;
 
+    // Обновление 77: читаем приватное currentTarget у BattleAI (без правки самого BattleAI),
+    // чтобы знать, находится ли герой ещё в бою.
+    private static System.Reflection.FieldInfo aiTargetField;
+    private BattleAI myBattleAI;
+
     void Awake()
     {
         if (visualRoot == null) visualRoot = ResolveVisualRoot();
@@ -50,6 +58,13 @@ public class AttackYawFix : MonoBehaviour
         if (moveAgent == null) moveAgent = GetComponentInParent<NavMeshAgent>();
         heroMove = GetComponent<HeroMovement>();
         if (heroMove == null) heroMove = GetComponentInParent<HeroMovement>();
+
+        // Обновление 77: BattleAI рядом с героем + приватное поле currentTarget для проверки боя.
+        myBattleAI = GetComponent<BattleAI>();
+        if (myBattleAI == null) myBattleAI = GetComponentInParent<BattleAI>();
+        if (aiTargetField == null)
+            aiTargetField = typeof(BattleAI).GetField("currentTarget",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
     }
 
     // Выбор объекта для поворота: сам объект с компонентом, либо авто-поиск модельки,
@@ -119,6 +134,29 @@ public class AttackYawFix : MonoBehaviour
         // LateUpdate-ом (это ПОСЛЕ BattleAI) гарантируем путь к точке приказа. Как только путь построен,
         // BattleAI сам видит agent.hasPath у героя и сбрасывает цель — бой прерван. У мобов HeroMovement
         // нет, поэтому на них блок не работает вовсе.
+        HeroExitCombatGuard();
+    }
+
+    // Обновление 77: guard работает каждый кадр в Update тоже — так защита пути вступает в силу
+    // сразу после BattleAI в этом же кадре, а не только после всех скриптов в LateUpdate.
+    void Update()
+    {
+        HeroExitCombatGuard();
+    }
+
+    // ОБНОВЛЕНИЕ 77: почему герой «приклеивался» после удара.
+    // Выход из боя у BattleAI — это проверка В НАЧАЛЕ Update: agent.hasPath → currentTarget = null.
+    // Но в радиусе удара ветка атаки каждый кадр делает agent.ResetPath() при !agent.isStopped — и убивает
+    // путь клика ПОКА ТОТ СЧИТАЕТСЯ (pathPending) → hasPath никогда не становится true → герой заперт в бою,
+    // клик «отход» игнорируется. Вне радиуса chase-ветка лишь перезаписывает destination,
+    // не уничтожая запрос пути — поэтому до первого удара всё работало.
+    // Лечение (только здесь, в фикс-файле): пока у BattleAI есть цель (currentTarget, читаем через reflection)
+    // и у героя есть приказ движения — ставим agent.isStopped = true: ветка атаки делает ResetPath
+    // ТОЛЬКО при !isStopped, значит путь клика выживает, BattleAI сам видит hasPath и сбрасывает цель — бой прерван.
+    // Как только цель сброшена — снимаем isStopped и держим путь к точке приказа (логика Обновления 70).
+    // У мобов HeroMovement нет — на них блок не работает вовсе.
+    private void HeroExitCombatGuard()
+    {
         if (!fixHeroCombatExit || heroMove == null || moveAgent == null) return;
         if (!heroMove.isMovingByOrder)
         {
@@ -133,12 +171,30 @@ public class AttackYawFix : MonoBehaviour
             Debug.Log("[ВЫХОД ИЗ БОЯ] " + name + ": приказ движения получен — путь героя держим вне боя (точка: " + heroMove.lastOrderPoint + ")");
         }
 
-        moveAgent.isStopped = false;
         moveAgent.updateRotation = true;
-        if (!moveAgent.pathPending &&
-            (!moveAgent.hasPath || (moveAgent.destination - heroMove.lastOrderPoint).sqrMagnitude > 0.0025f))
+
+        Transform aiTarget = (myBattleAI != null && aiTargetField != null)
+            ? aiTargetField.GetValue(myBattleAI) as Transform
+            : null;
+
+        if (aiTarget != null)
         {
-            moveAgent.SetDestination(heroMove.lastOrderPoint);
+            // ещё в бою: защищаем путь клика от ResetPath ветки атаки
+            if (!moveAgent.pathPending && !moveAgent.hasPath)
+            {
+                moveAgent.SetDestination(heroMove.lastOrderPoint);
+            }
+            moveAgent.isStopped = true;
+        }
+        else
+        {
+            // цель сброшена — герой свободен, восстанавливаем движение к точке приказа
+            moveAgent.isStopped = false;
+            if (!moveAgent.pathPending &&
+                (!moveAgent.hasPath || (moveAgent.destination - heroMove.lastOrderPoint).sqrMagnitude > 0.0025f))
+            {
+                moveAgent.SetDestination(heroMove.lastOrderPoint);
+            }
         }
     }
 
