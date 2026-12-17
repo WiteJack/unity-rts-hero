@@ -16,6 +16,9 @@ public class CombatRangeStopper : MonoBehaviour
     // давало сотни аллокаций в кадр и подвисания к середине игры.
     private static readonly Collider[] stopBuffer = new Collider[32];
 
+    // ОБНОВЛЕНИЕ 72: кэш reflection-поля BattleAI.currentTarget (private; static readonly — общий для всех юнитов)
+    private static System.Reflection.FieldInfo aiTargetField;
+
     void Start()
     {
         battleAI = GetComponent<BattleAI>();
@@ -56,6 +59,15 @@ public class CombatRangeStopper : MonoBehaviour
         }
 
         float stopDistance = Mathf.Max(0.1f, battleAI.attackRange - stopInsideMargin);
+
+        // ОБНОВЛЕНИЕ 72: цель BattleAI (private currentTarget) читаем через reflection ОДИН раз за кадр,
+        // ДО перебора коллайдеров — чтобы решить, «достаёт» ли BattleAI свою цель.
+        if (aiTargetField == null)
+        {
+            aiTargetField = typeof(BattleAI).GetField("currentTarget",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        }
+        Transform aiTarget = aiTargetField != null ? aiTargetField.GetValue(battleAI) as Transform : null;
         // ОБНОВЛЕНИЕ 54: OverlapSphereNonAlloc со статическим буфером — без аллокаций в кадре
         int hitCount = Physics.OverlapSphereNonAlloc(transform.position, battleAI.attackRange + 1f, stopBuffer);
 
@@ -80,8 +92,21 @@ public class CombatRangeStopper : MonoBehaviour
 
             if (centerDistance <= stopDistance)
             {
-                if (agent.hasPath) agent.ResetPath();
-                agent.velocity = Vector3.zero;
+                // ОБНОВЛЕНИЕ 72 (обрыв walk-анимации при ходьбе): глушим юнит ТОЛЬКО когда BattleAI
+                // реально достаёт свою цель. Стоппер меряет по КОРНЮ, а BattleAI бьёт по ПРИПОДНЯТОМУ
+                // КОЛЛАЙДЕРУ — раньше стоппер замирал юнита там, где BattleAI ещё НЕ может ударить:
+                // chase каждый кадр задаёт путь, стоппер этот же путь убивает и обнуляет velocity,
+                // а anim.SetFloat("Speed", agent.velocity.magnitude) в BattleAI дёргается 0 <-> скорость —
+                // walk-анимация рвётся прямо при ходьбе. Теперь, если цель BattleAI вне радиуса атаки,
+                // юнита НЕ глушим: он непрерывной походкой доходит до ударной дистанции (анимация ходьбы
+                // играет без обрывов, заодно уходит вечное застывание «лицом к лицу»), и лишь когда
+                // BattleAI может бить — встаёт в боевую стойку как раньше. Цели нет (марш) — как раньше.
+                if (aiTarget == null ||
+                    Vector3.Distance(transform.position, aiTarget.position) <= battleAI.attackRange)
+                {
+                    if (agent.hasPath) agent.ResetPath();
+                    agent.velocity = Vector3.zero;
+                }
                 break;
             }
         }
