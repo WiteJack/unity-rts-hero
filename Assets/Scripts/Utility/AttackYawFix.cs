@@ -28,6 +28,10 @@ public class AttackYawFix : MonoBehaviour
     [Tooltip("Запас после конца клипа перед возвратом поворота, сек.")]
     public float restorePadding = 0.05f;
 
+    [Header("ОБНОВЛЕНИЕ 78: взгляд на врага во время удара")]
+    [Tooltip("Пока играет клип атаки, моделька каждый кадр доворачивается НА ЦЕЛЬ BattleAI (currentTarget, читается через reflection) с учётом attackYawOffset. Так юнит смотрит на врага, даже если корень повёрнут в другую сторону. Выключи, чтобы вернуть старое поведение (только статичный доворот).")]
+    public bool faceAttackTarget = true;
+
     [Tooltip("Что поворачивать. Пусто = этот объект. Если компонент случайно висит на КОРНЕ юнита (рядом с NavMeshAgent/BattleAI) — возьмём корень модельки автоматически, иначе закрутили бы весь юнит вместе с NavMeshAgent.")]
     public Transform visualRoot;
 
@@ -121,9 +125,37 @@ public class AttackYawFix : MonoBehaviour
         rotated = false;
     }
 
+    // ОБНОВЛЕНИЕ 78: взгляд на врага во время удара.
+    // Раньше BeginAttack лишь поворачивал модельку на СТАТИЧНЫЙ attackYawOffset относительно корня юнита —
+    // если корень сам смотрел не на врага, удар уходил «мимо взгляда». Теперь пока играет клип атаки,
+    // каждый кадр (LateUpdate — ПОСЛЕ аниматора, он не перетирает) ставим модельку так, будто корень
+    // смотрит точно на цель BattleAI: направление на цель + тот же attackYawOffset, что и раньше.
+    // Цель читаем у BattleAI через reflection (currentTarget) — сам BattleAI по-прежнему не тронут.
+    // Работает и для героя, и для мобов с этим компонентом; после клипа Restore возвращает исходный поворот.
+    private void AimModelAtTarget()
+    {
+        if (visualRoot == null) return;
+
+        Transform target = (myBattleAI != null && aiTargetField != null)
+            ? aiTargetField.GetValue(myBattleAI) as Transform
+            : null;
+        if (target == null) return; // цели нет (сброшена/умерла) — держим обычный доворот из BeginAttack
+
+        Vector3 toTarget = target.position - transform.position;
+        toTarget.y = 0f;
+        if (toTarget.sqrMagnitude < 0.0001f) return; // цель в той же точке — крутить некуда
+
+        // та же конвенция, что в BeginAttack (статичный офсет поверх направления на цель),
+        // поэтому удар выглядит одинаково и когда корень смотрит на врага, и когда нет
+        visualRoot.rotation = Quaternion.LookRotation(toTarget) * Quaternion.Euler(0f, attackYawOffset, 0f);
+    }
+
     void LateUpdate()
     {
         if (rotated && Time.time >= restoreAtTime) Restore();
+
+        // ОБНОВЛЕНИЕ 78: пока играет клип атаки — держим модельку носом на врага
+        if (rotated && faceAttackTarget) AimModelAtTarget();
 
         // ОБНОВЛЕНИЕ 70: почему герой «не мог выйти из боя».
         // В рукопашном бою BattleAI каждый кадр делает agent.ResetPath() — он убивал путь, заданный кликом,
