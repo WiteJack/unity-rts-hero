@@ -110,12 +110,28 @@ public class BattleAI : MonoBehaviour
         // ОБНОВЛЕНИЕ 54: перезахват цели НЕ каждый кадр, а раз в retargetInterval —
         // скан радиуса 15 у КАЖДОГО юнита в КАЖДОМ кадре (с аллокацией массива) просаживал FPS
         // к середине игры. Потеря цели теперь замечается в пределах 0.3 с — на бой не влияет.
-        if (Time.time >= nextScanTime &&
-            (currentTarget == null || IsTargetDead(currentTarget) || Vector3.Distance(transform.position, currentTarget.position) > scanRadius))
+        // ОБНОВЛЕНИЕ 80: раньше перезахват цели был ТОЛЬКО когда текущая невалидна (null/мертва/вне scanRadius),
+        // из-за этого юнит держал героя, пока тот жив в 15 м, даже если солдат стоит ближе к нему.
+        // Теперь скан ближайшей цели идёт каждые retargetInterval ВСЕГДА, а переключение — по гистерезису 0.5 м:
+        // новая цель должна быть ближе текущей хотя бы на полметра, чтобы юнит не дёргался между двумя равноудалёнными.
+        // Герой отбегает -> враги в scanRadius переключаются на ближайшую доступную цель.
+        if (Time.time >= nextScanTime)
         {
             nextScanTime = Time.time + retargetInterval;
-            currentTarget = FindNearestValidTarget();
-            if (currentTarget == null && agent != null) agent.updateRotation = true;
+            Transform nearest = FindNearestValidTarget();
+            bool targetInvalid = currentTarget == null || IsTargetDead(currentTarget) ||
+                                 Vector3.Distance(transform.position, currentTarget.position) > scanRadius;
+            if (targetInvalid)
+            {
+                currentTarget = nearest;
+                if (currentTarget == null && agent != null) agent.updateRotation = true;
+            }
+            else if (nearest != currentTarget)
+            {
+                float currentDistance = Vector3.Distance(transform.position, currentTarget.position);
+                float nearestDistance = Vector3.Distance(transform.position, nearest.position);
+                if (nearestDistance + 0.5f < currentDistance) currentTarget = nearest;
+            }
         }
         else if (currentTarget == null)
         {
