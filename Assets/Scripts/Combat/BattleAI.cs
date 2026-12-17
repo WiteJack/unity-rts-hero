@@ -126,7 +126,7 @@ public class BattleAI : MonoBehaviour
                 currentTarget = nearest;
                 if (currentTarget == null && agent != null) agent.updateRotation = true;
             }
-            else if (nearest != currentTarget)
+            else if (nearest != null && nearest != currentTarget)
             {
                 float currentDistance = Vector3.Distance(transform.position, currentTarget.position);
                 float nearestDistance = Vector3.Distance(transform.position, nearest.position);
