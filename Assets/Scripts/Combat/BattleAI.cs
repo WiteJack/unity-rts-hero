@@ -369,16 +369,11 @@ public class BattleAI : MonoBehaviour
 
             if (!AreEnemies(col.gameObject.layer)) continue;
 
-            // ОБНОВЛЕНИЕ 74: меряем и возвращаем КОРЕНЬ юнита, а не приподнятый коллайдер —
-            // иначе возникает "мёртвая зона": CombatRangeStopper держит по корню (attackRange-0.05),
-            // а BattleAI по коллайдеру не дотягивался до attackRange → chase даёт путь, стоппер
-            // его же убивает, velocity дёргается 0↔скорость → Speed рвёт walk-анимацию и застывание.
-            Transform targetRoot = col.transform.root;
-            float distance = Vector3.Distance(transform.position, targetRoot.position);
+            float distance = Vector3.Distance(transform.position, col.transform.position);
             if (distance <= attackRange && distance < closestDistance)
             {
                 closestDistance = distance;
-                bestTarget = targetRoot;
+                bestTarget = col.transform;
             }
         }
         return bestTarget;
@@ -421,13 +416,11 @@ public class BattleAI : MonoBehaviour
             // (общая с FindEnemyInAttackRange — раньше логика дублировалась).
             if (AreEnemies(col.gameObject.layer))
             {
-                // ОБНОВЛЕНИЕ 74: корень вместо приподнятого коллайдера (общая мёртвая зона со стоппером).
-                Transform targetRoot = col.transform.root;
-                float distance = Vector3.Distance(transform.position, targetRoot.position);
+                float distance = Vector3.Distance(transform.position, col.transform.position);
                 if (distance < closestDistance)
                 {
                     closestDistance = distance;
-                    bestTarget = targetRoot;
+                    bestTarget = col.transform;
                 }
             }
         }
