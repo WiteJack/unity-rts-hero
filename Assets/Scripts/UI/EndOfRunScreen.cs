@@ -17,10 +17,10 @@ using UnityEngine.UI;
 public class EndOfRunScreen : MonoBehaviour
 {
     [Header("ОБНОВЛЕНИЕ 89: полоса между линиями (макет endKatka)")]
-    [Tooltip("Положение верхней линии — доля высоты экрана от верха (на макете ~0.15)")]
+    [Tooltip("Нижняя граница полосы — доля высоты экрана ОТ НИЗА (0.15 = линия на 15% высоты снизу)")]
     public float bandTop = 0.15f;
 
-    [Tooltip("Положение нижней линии — доля высоты экрана от верха (на макете ~0.46)")]
+    [Tooltip("Верхняя граница полосы — доля высоты экрана ОТ НИЗА (0.46 = линия на 46% высоты снизу)")]
     public float bandBottom = 0.46f;
 
     [Tooltip("Затемнение ВНУТРИ линий (полупрозрачный тёмный цвет, палитра империи)")]
@@ -107,7 +107,9 @@ public class EndOfRunScreen : MonoBehaviour
         blockerRect.offsetMin = Vector2.zero;
         blockerRect.offsetMax = Vector2.zero;
 
-        // Полоса между линиями: затемнение, игра за её пределами остаётся видимой
+        // Полоса между линиями: затемнение, игра за её пределами остаётся видимой.
+        // Положение утверждено владельцем: полоса в НИЖНЕЙ части экрана.
+        // В Unity якорь y=0 — это низ, поэтому bandTop=0.15/bandBottom=0.46 дают полосу от ~15% до ~46% высоты СНИЗУ.
         var bandGO = new GameObject("Band");
         bandGO.transform.SetParent(canvasGO.transform, false);
         var band = bandGO.AddComponent<Image>();
@@ -163,11 +165,11 @@ public class EndOfRunScreen : MonoBehaviour
         titleRect.anchoredPosition = new Vector2(0f, -50f);
         titleRect.sizeDelta = new Vector2(1400f, 80f);
 
-        // Бары прогрессии: персонаж → игрок, по центру полосы
+        // Бары прогрессии: персонаж → игрок, по центру полосы (без наезда на заголовок и друг на друга)
         characterFill = CreateProgressBar(bandGO.transform, "Bar_Character", font,
-            "Прогрессия персонажа", new Vector2(0f, 50f));
+            "Прогрессия персонажа", new Vector2(0f, 12f));
         playerFill = CreateProgressBar(bandGO.transform, "Bar_Player", font,
-            "Прогрессия игрока", new Vector2(0f, -40f));
+            "Прогрессия игрока", new Vector2(0f, -68f));
 
         built = true;
     }
@@ -200,7 +202,7 @@ public class EndOfRunScreen : MonoBehaviour
         var labelRect = labelText.rectTransform;
         labelRect.anchorMin = new Vector2(0f, 1f);
         labelRect.anchorMax = new Vector2(1f, 1f);
-        labelRect.pivot = new Vector2(0f, 0f);
+        labelRect.pivot = new Vector2(0f, 1f); // верх подписи прижат к верху контейнера — подпись ВНУТРИ, ровно над баром
         labelRect.anchoredPosition = new Vector2(0f, 0f);
         labelRect.sizeDelta = new Vector2(0f, 38f);
 
