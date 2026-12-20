@@ -2,27 +2,46 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// ОБНОВЛЕНИЕ 89: end-экран по макету docs/design (end.png).
+/// ОБНОВЛЕНИЕ 89 (+ правка по макету endKatka.png): end-экран.
+/// Композиция как на макете: ДВЕ горизонтальные линии во всю ширину экрана
+/// (верхняя ~15% и нижняя ~46% высоты), весь контент — по центру между ними,
+/// а ВНУТРИ линий затемнение (полупрозрачная тёмная полоса #2A2E3D).
+/// Снаружи полос игра остаётся видимой (сплошной светлый фон убран).
 /// Показывается один раз при победе (истечение таймера MatchTimer):
-///   - крупный заголовок «ВЫ ПРОДЕРЖАЛИСЬ ДОСТАТОЧНО»;
+///   - заголовок «ВЫ ПРОДЕРЖАЛИСЬ ДОСТАТОЧНО»;
 ///   - два прогресс-бара «Прогрессия персонажа» и «Прогрессия игрока».
 /// Пока бары декоративные (0%) — реальное начисление мета-прокачки
 /// и меню выбора атрибута будут в следующем обновлении (Об.90).
-/// Кнопок на макете нет — поэтому их пока не ставим.
 /// Экран строится кодом, создаётся сам (вешать в сцену ничего не нужно).
 /// </summary>
 public class EndOfRunScreen : MonoBehaviour
 {
-    [Header("Цвета (палитра империи, как на макете)")]
-    public Color backdropColor = new Color32(0xEF, 0xEF, 0xE9, 0xFF); // #EFEFE9 — светлый фон макета
-    public Color titleColor = new Color32(0x2A, 0x2E, 0x3D, 0xFF);    // #2A2E3D — тёмный текст
-    public Color labelColor = new Color32(0x2A, 0x2E, 0x3D, 0xFF);    // #2A2E3D
-    public Color trackColor = new Color32(0xD2, 0xD7, 0xDF, 0xFF);    // #D2D7DF — фон (трек) бара
-    public Color fillColor = new Color32(0x1A, 0x3B, 0x8B, 0xFF);     // #1A3B8B — заполнение бара
+    [Header("ОБНОВЛЕНИЕ 89: полоса между линиями (макет endKatka)")]
+    [Tooltip("Положение верхней линии — доля высоты экрана от верха (на макете ~0.15)")]
+    public float bandTop = 0.15f;
+
+    [Tooltip("Положение нижней линии — доля высоты экрана от верха (на макете ~0.46)")]
+    public float bandBottom = 0.46f;
+
+    [Tooltip("Затемнение ВНУТРИ линий (полупрозрачный тёмный цвет, палитра империи)")]
+    public Color bandColor = new Color32(0x2A, 0x2E, 0x3D, 0x9E); // #2A2E3D ~62%
+
+    [Tooltip("Цвет линий (тонкие, во всю ширину)")]
+    public Color lineColor = new Color32(0x2A, 0x2E, 0x3D, 0xFF); // #2A2E3D
+
+    [Tooltip("Толщина линий в пикселях (референс 1080)")]
+    public float lineThickness = 5f;
+
+    [Header("Текст и бары")]
+    [Tooltip("Заголовок и подписи — светлые, т.к. внутри линий затемнение")]
+    public Color titleColor = new Color32(0xEF, 0xEF, 0xE9, 0xFF); // #EFEFE9
+    public Color labelColor = new Color32(0xEF, 0xEF, 0xE9, 0xFF); // #EFEFE9
+    public Color trackColor = new Color32(0xD2, 0xD7, 0xDF, 0xFF); // #D2D7DF — трек бара
+    public Color fillColor = new Color32(0x1A, 0x3B, 0x8B, 0xFF);  // #1A3B8B — заполнение
 
     [Header("Размеры (референс 1920×1080)")]
-    public float barWidth = 700f;
-    public float barHeight = 36f;
+    public float barWidth = 520f;
+    public float barHeight = 30f;
 
     private Canvas rootCanvas;
     private bool built;
@@ -72,29 +91,66 @@ public class EndOfRunScreen : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        // Полноэкранная подложка перехватывает клики (GraphicRaycaster + Image как блокер)
         canvasGO.AddComponent<GraphicRaycaster>();
 
         Font font = Resources.GetBuiltinResource(typeof(Font), "LegacyRuntime.ttf") as Font;
 
-        // Светлый фон на весь экран (как на макете)
-        var backdropGO = new GameObject("Backdrop");
-        backdropGO.transform.SetParent(canvasGO.transform, false);
-        var backdrop = backdropGO.AddComponent<Image>();
-        backdrop.color = backdropColor;
-        backdrop.raycastTarget = true; // блокирует клики в игру под экраном
-        var backdropRect = backdrop.rectTransform;
-        backdropRect.anchorMin = Vector2.zero;
-        backdropRect.anchorMax = Vector2.one;
-        backdropRect.offsetMin = Vector2.zero;
-        backdropRect.offsetMax = Vector2.zero;
+        // Невидимый блокер на весь экран: клики не проходят в игру под экраном
+        var blockerGO = new GameObject("ClickBlocker");
+        blockerGO.transform.SetParent(canvasGO.transform, false);
+        var blocker = blockerGO.AddComponent<Image>();
+        blocker.color = new Color(0f, 0f, 0f, 0f);
+        blocker.raycastTarget = true;
+        var blockerRect = blocker.rectTransform;
+        blockerRect.anchorMin = Vector2.zero;
+        blockerRect.anchorMax = Vector2.one;
+        blockerRect.offsetMin = Vector2.zero;
+        blockerRect.offsetMax = Vector2.zero;
 
-        // Заголовок «ВЫ ПРОДЕРЖАЛИСЬ ДОСТАТОЧНО» — центр, верхняя часть
+        // Полоса между линиями: затемнение, игра за её пределами остаётся видимой
+        var bandGO = new GameObject("Band");
+        bandGO.transform.SetParent(canvasGO.transform, false);
+        var band = bandGO.AddComponent<Image>();
+        band.color = bandColor;
+        band.raycastTarget = false; // клики уже ловит блокер
+        var bandRect = band.rectTransform;
+        bandRect.anchorMin = new Vector2(0f, bandTop);
+        bandRect.anchorMax = new Vector2(1f, bandBottom);
+        bandRect.offsetMin = Vector2.zero;
+        bandRect.offsetMax = Vector2.zero;
+
+        // Верхняя линия — во всю ширину
+        var lineTopGO = new GameObject("Line_Top");
+        lineTopGO.transform.SetParent(bandGO.transform, false);
+        var lineTop = lineTopGO.AddComponent<Image>();
+        lineTop.color = lineColor;
+        lineTop.raycastTarget = false;
+        var lineTopRect = lineTop.rectTransform;
+        lineTopRect.anchorMin = new Vector2(0f, 1f);
+        lineTopRect.anchorMax = new Vector2(1f, 1f);
+        lineTopRect.pivot = new Vector2(0.5f, 1f);
+        lineTopRect.anchoredPosition = Vector2.zero;
+        lineTopRect.sizeDelta = new Vector2(0f, lineThickness);
+
+        // Нижняя линия — во всю ширину
+        var lineBotGO = new GameObject("Line_Bottom");
+        lineBotGO.transform.SetParent(bandGO.transform, false);
+        var lineBot = lineBotGO.AddComponent<Image>();
+        lineBot.color = lineColor;
+        lineBot.raycastTarget = false;
+        var lineBotRect = lineBot.rectTransform;
+        lineBotRect.anchorMin = new Vector2(0f, 0f);
+        lineBotRect.anchorMax = new Vector2(1f, 0f);
+        lineBotRect.pivot = new Vector2(0.5f, 0f);
+        lineBotRect.anchoredPosition = Vector2.zero;
+        lineBotRect.sizeDelta = new Vector2(0f, lineThickness);
+
+        // Заголовок «ВЫ ПРОДЕРЖАЛИСЬ ДОСТАТОЧНО» — верхняя часть полосы, по центру
         var titleGO = new GameObject("Title");
-        titleGO.transform.SetParent(canvasGO.transform, false);
+        titleGO.transform.SetParent(bandGO.transform, false);
         var title = titleGO.AddComponent<Text>();
         title.font = font;
-        title.fontSize = 64;
+        title.fontSize = 56;
         title.fontStyle = FontStyle.Bold;
         title.alignment = TextAnchor.UpperCenter;
         title.color = titleColor;
@@ -104,30 +160,30 @@ public class EndOfRunScreen : MonoBehaviour
         titleRect.anchorMin = new Vector2(0.5f, 1f);
         titleRect.anchorMax = new Vector2(0.5f, 1f);
         titleRect.pivot = new Vector2(0.5f, 1f);
-        titleRect.anchoredPosition = new Vector2(0f, -160f);
-        titleRect.sizeDelta = new Vector2(1400f, 120f);
+        titleRect.anchoredPosition = new Vector2(0f, -50f);
+        titleRect.sizeDelta = new Vector2(1400f, 80f);
 
-        // Бары прогрессии: персонаж → игрок, ниже центра
-        characterFill = CreateProgressBar(canvasGO.transform, "Bar_Character", font,
-            "Прогрессия персонажа", new Vector2(0f, -60f));
-        playerFill = CreateProgressBar(canvasGO.transform, "Bar_Player", font,
-            "Прогрессия игрока", new Vector2(0f, -160f));
+        // Бары прогрессии: персонаж → игрок, по центру полосы
+        characterFill = CreateProgressBar(bandGO.transform, "Bar_Character", font,
+            "Прогрессия персонажа", new Vector2(0f, 50f));
+        playerFill = CreateProgressBar(bandGO.transform, "Bar_Player", font,
+            "Прогрессия игрока", new Vector2(0f, -40f));
 
         built = true;
     }
 
     /// <summary>Создаёт подпись + трек + заполнение. Возвращает Image заполнения (для Об.90).</summary>
     private Image CreateProgressBar(Transform parent, string name, Font font,
-        string label, Vector2 offsetFromCenter)
+        string label, Vector2 offsetFromBandCenter)
     {
-        // Контейнер, центрированный по экрану
+        // Контейнер, центрированный по полосе
         var containerGO = new GameObject(name);
         containerGO.transform.SetParent(parent, false);
         var containerRect = containerGO.AddComponent<RectTransform>();
         containerRect.anchorMin = new Vector2(0.5f, 0.5f);
         containerRect.anchorMax = new Vector2(0.5f, 0.5f);
         containerRect.pivot = new Vector2(0.5f, 1f);
-        containerRect.anchoredPosition = offsetFromCenter;
+        containerRect.anchoredPosition = offsetFromBandCenter;
         containerRect.sizeDelta = new Vector2(barWidth, barHeight + 44f);
 
         // Подпись над баром
@@ -135,7 +191,7 @@ public class EndOfRunScreen : MonoBehaviour
         labelGO.transform.SetParent(containerGO.transform, false);
         var labelText = labelGO.AddComponent<Text>();
         labelText.font = font;
-        labelText.fontSize = 28;
+        labelText.fontSize = 24;
         labelText.fontStyle = FontStyle.Bold;
         labelText.alignment = TextAnchor.MiddleLeft;
         labelText.color = labelColor;
@@ -146,9 +202,9 @@ public class EndOfRunScreen : MonoBehaviour
         labelRect.anchorMax = new Vector2(1f, 1f);
         labelRect.pivot = new Vector2(0f, 0f);
         labelRect.anchoredPosition = new Vector2(0f, 0f);
-        labelRect.sizeDelta = new Vector2(0f, 40f);
+        labelRect.sizeDelta = new Vector2(0f, 38f);
 
-        // Трек (серый фон бара)
+        // Трек (светлый фон бара)
         var trackGO = new GameObject(name + "_Track");
         trackGO.transform.SetParent(containerGO.transform, false);
         var track = trackGO.AddComponent<Image>();
