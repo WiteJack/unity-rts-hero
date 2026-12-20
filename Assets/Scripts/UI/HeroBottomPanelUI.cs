@@ -177,6 +177,9 @@ public class HeroBottomPanelUI : MonoBehaviour
                 panelRetryTimer = 0.5f;
                 BuildPanel();
             }
+            // ОБНОВЛЕНИЕ 86: панель ещё не построена - массивы кнопок/слотов ещё null,
+            // RefreshPanel упал бы с NullReferenceException. Ждём построения.
+            if (RootRect == null) return;
         }
 
         // герой спавнится в рантайме — ищем с ретраем (общий паттерн проекта)
@@ -645,6 +648,10 @@ public class HeroBottomPanelUI : MonoBehaviour
 
     private void RefreshPanel()
     {
+        // ОБНОВЛЕНИЕ 86: страховка от NullReferenceException - панель могла ещё не построиться
+        // (герой найден раньше, чем Canvas/панель). Без массивов обновлять нечего.
+        if (slotIcons == null || slotBottoms == null || slotTierTexts == null || skillButtons == null) return;
+
         // ---------- слоты 0..5 — обычные ----------
         if (equipment != null && equipment.Slots != null)
         {
