@@ -42,7 +42,7 @@ public class MatchTimer : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void EnsureExists()
     {
-        if (Object.FindFirstObjectByType<MatchTimer>() != null) return;
+        if (UnityEngine.Object.FindFirstObjectByType<MatchTimer>() != null) return;
         var go = new GameObject("MatchTimer (авто)");
         go.AddComponent<MatchTimer>();
         Debug.Log("[ТАЙМЕР] Компонент не найден в сцене — создан автоматически (ОБНОВЛЕНИЕ 89)");
