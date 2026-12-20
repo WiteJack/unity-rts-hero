@@ -12,8 +12,18 @@ public class CameraHealthBars : MonoBehaviour
     public float unitHeightOffset = 2.2f;
     public float buildingHeightOffset = 3.5f;
 
-    [Tooltip("Размеры полоски на экране (в пикселях)")]
-    public Vector2 barSize = new Vector2(54f, 6f);
+    [Tooltip("ОБНОВЛЕНИЕ 84: базовый размер полоски на экране (в пикселях, на дистанции referenceDistance)")]
+    public Vector2 barSize = new Vector2(64f, 8f);
+
+    [Header("ОБНОВЛЕНИЕ 84: масштаб как в WC3")]
+    [Tooltip("На этой дистанции (в метрах) полоска имеет ровно размер barSize; ближе - крупнее, дальше - мельче")]
+    public float referenceDistance = 8f;
+
+    [Tooltip("Минимальный масштаб полоски для далёких юнитов (чтобы не исчезала)")]
+    public float minBarScale = 0.7f;
+
+    [Tooltip("Максимальный масштаб полоски для близких юнитов")]
+    public float maxBarScale = 2.5f;
 
     [Header("Цвета полосок")]
     [Tooltip("Приятный жемчужно-белый цвет для Героя")]
@@ -28,8 +38,8 @@ public class CameraHealthBars : MonoBehaviour
     [Tooltip("Цвет противников")]
     public Color enemyColor = new Color(0.937f, 0.267f, 0.267f, 1f); // Красный
 
-    [Tooltip("Цвет тёмной подложки-рамки")]
-    public Color backgroundColor = new Color(0.08f, 0.08f, 0.1f, 0.8f);
+    [Tooltip("ОБНОВЛЕНИЕ 84: цвет подложки-рамки (как в WC3 - чёрная, полностью непрозрачная)")]
+    public Color backgroundColor = new Color(0f, 0f, 0f, 1f);
 
     [Header("Номера слоёв в проекте")]
     public int playerLayer = 6;
@@ -238,13 +248,23 @@ public class CameraHealthBars : MonoBehaviour
             float guiX = screenPos.x;
             float guiY = Screen.height - screenPos.y;
 
-            float width = item.isBuilding ? barSize.x * 1.4f : barSize.x;
-            float height = item.isBuilding ? barSize.y + 1f : barSize.y;
+            // ОБНОВЛЕНИЕ 84: масштаб полоски зависит от дистанции (как в WC3) - близкие юниты
+            // крупнее, далёкие мельче, но не исчезают. Раньше полоска была фиксированных 54х6
+            // пикселей с полупрозрачной подложкой и сливалась с фоном на любой дистанции.
+            float dist = Mathf.Max(1f, screenPos.z);
+            float scale = Mathf.Clamp(referenceDistance / dist, minBarScale, maxBarScale);
+
+            float width = (item.isBuilding ? barSize.x * 1.4f : barSize.x) * scale;
+            float height = (item.isBuilding ? (barSize.y + 2f) : barSize.y) * scale;
 
             Rect bgRect = new Rect(guiX - width * 0.5f, guiY - height * 0.5f, width, height);
-            Rect fillRect = new Rect(bgRect.x + 1f, bgRect.y + 1f, (width - 2f) * ratio, height - 2f);
 
-            // 1. Рисуем тёмную подложку
+            // ОБНОВЛЕНИЕ 84: чёрная непрозрачная рамка как в WC3 - толщина растёт вместе с полоской
+            float border = Mathf.Max(1f, height * 0.18f);
+            Rect fillRect = new Rect(bgRect.x + border, bgRect.y + border,
+                Mathf.Max(0f, (width - border * 2f) * ratio), Mathf.Max(1f, height - border * 2f));
+
+            // 1. Рисуем чёрную рамку-подложку (полностью непрозрачную, как в WC3)
             GUI.color = backgroundColor;
             GUI.DrawTexture(bgRect, whiteTex);
 
