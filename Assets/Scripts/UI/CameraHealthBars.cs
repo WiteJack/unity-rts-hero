@@ -5,7 +5,7 @@ using UnityEngine;
 public class CameraHealthBars : MonoBehaviour
 {
     [Header("Настройки отображения")]
-    [Tooltip("Показывать полоски даже тем, у кого 100% ХП (над Героем показывается всегда)")]
+    [Tooltip("ОБНОВЛЕНИЕ 83: дополнительно показывать бары всех РАНЕНЫХ юнитов (основной фильтр Об.83 - только атакующие Героя)")]
     public bool showFullHealthBars = false;
 
     [Tooltip("Высота полоски над центром объекта (в метрах)")]
@@ -41,6 +41,21 @@ public class CameraHealthBars : MonoBehaviour
     private Texture2D whiteTex;
     private float scanTimer = 0f;
 
+    // ОБНОВЛЕНИЕ 83: приватная цель BattleAI - показываем бар юнита только когда он атакует Героя
+    private static FieldInfo aiTargetField;
+
+    // ОБНОВЛЕНИЕ 83: самобутстрап. Раньше бары молча не рисовались, если компонент забыли повесить
+    // на камеру (сцены в репозитории нет) или у камеры не тег MainCamera. Теперь если в сцене нет
+    // ни одного CameraHealthBars - создаём объект сами при загрузке сцены.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void EnsureExists()
+    {
+        if (Object.FindFirstObjectByType<CameraHealthBars>() != null) return;
+        var go = new GameObject("CameraHealthBars (авто)");
+        go.AddComponent<CameraHealthBars>();
+        Debug.Log("[HP-БАРЫ] Компонент не найден в сцене - создан автоматически (ОБНОВЛЕНИЕ 83)");
+    }
+
     private class TrackedEntity
     {
         public Transform targetTransform;
@@ -48,6 +63,8 @@ public class CameraHealthBars : MonoBehaviour
         public UnitStats unitStats;
         public bool isBuilding;
         public Color barColor;
+        public BattleAI battleAI;       // ОБНОВЛЕНИЕ 83: чья цель - проверяем "атакует ли Героя"
+        public bool isAttackingHero;    // ОБНОВЛЕНИЕ 83: бар юнита показываем только если true
     }
 
     private readonly Dictionary<Transform, TrackedEntity> trackedEntities = new Dictionary<Transform, TrackedEntity>();
@@ -60,6 +77,10 @@ public class CameraHealthBars : MonoBehaviour
     {
         cam = GetComponent<Camera>();
         if (cam == null) cam = Camera.main;
+        if (cam == null) cam = Object.FindFirstObjectByType<Camera>(); // ОБНОВЛЕНИЕ 83: любая камера сцены
+
+        if (aiTargetField == null)
+            aiTargetField = typeof(BattleAI).GetField("currentTarget", BindingFlags.NonPublic | BindingFlags.Instance);
 
         // Создаём в памяти 1 пиксель белой текстуры для быстрой отрисовки всех полосок
         whiteTex = new Texture2D(1, 1);
@@ -72,6 +93,13 @@ public class CameraHealthBars : MonoBehaviour
 
     void Update()
     {
+        if (cam == null) // ОБНОВЛЕНИЕ 83: камера могла появиться позже - добираем, а не молчим без баров
+        {
+            cam = Camera.main;
+            if (cam == null) cam = Object.FindFirstObjectByType<Camera>();
+            if (cam == null) return;
+        }
+
         scanTimer -= Time.deltaTime;
         if (scanTimer.CompareTo(0f) != 1)
         {
@@ -116,9 +144,25 @@ public class CameraHealthBars : MonoBehaviour
                     heroStats = null,
                     unitStats = u,
                     isBuilding = isBld,
-                    barColor = GetColorForLayer(u.gameObject.layer)
+                    barColor = GetColorForLayer(u.gameObject.layer),
+                    battleAI = u.GetComponentInParent<BattleAI>()
                 });
             }
+        }
+
+        // ОБНОВЛЕНИЕ 83: раз в 0.25 с определяем, атакует ли юнит Героя.
+        // Бар юнита показываем ТОЛЬКО если его BattleAI.currentTarget - это Герой.
+        // У Героя бар всегда. Переключил цель с Героя (Об.80) - бар исчез.
+        foreach (var kvp in trackedEntities)
+        {
+            TrackedEntity item = kvp.Value;
+            if (item.heroStats != null) { item.isAttackingHero = true; continue; }
+            item.isAttackingHero = false;
+            if (item.battleAI == null || aiTargetField == null) continue;
+
+            Transform target = aiTargetField.GetValue(item.battleAI) as Transform;
+            if (target == null) continue;
+            item.isAttackingHero = target.GetComponentInParent<HeroStats>() != null;
         }
     }
 
@@ -175,8 +219,11 @@ public class CameraHealthBars : MonoBehaviour
 
             float ratio = Mathf.Clamp01(curHp / maxHp);
 
-            // Показываем полоску всегда для Героя, либо если включена галочка, либо когда юнит/здание ранены
-            bool shouldShow = (item.heroStats != null) || showFullHealthBars || (ratio.CompareTo(0.999f) == -1);
+            // ОБНОВЛЕНИЕ 83: у юнитов бар показывается ТОЛЬКО когда юнит атакует Героя
+            // (цель его BattleAI = Герой). Галочка showFullHealthBars дополнительно
+            // возвращает старое поведение - показывать всех раненых.
+            bool shouldShow = (item.heroStats != null) || item.isAttackingHero ||
+                              (showFullHealthBars && (ratio.CompareTo(0.999f) == -1));
             if (!shouldShow) continue;
 
             float hOffset = item.isBuilding ? buildingHeightOffset : unitHeightOffset;
