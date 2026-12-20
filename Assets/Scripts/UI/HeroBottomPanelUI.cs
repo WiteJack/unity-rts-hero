@@ -80,6 +80,7 @@ public class HeroBottomPanelUI : MonoBehaviour
     private UnityEngine.AI.NavMeshAgent heroAgent;
     private float heroSearchTimer;
     private float infoRefreshTimer;
+    private float panelRetryTimer; // ОБНОВЛЕНИЕ 85: ретрай BuildPanel, если Canvas появился позже
 
     private Font font;
     private Image[] slotBottoms;    // тонкая полоска-подсветка внизу слота (цвет тира)
@@ -146,6 +147,17 @@ public class HeroBottomPanelUI : MonoBehaviour
         }
     }
 
+    // ОБНОВЛЕНИЕ 85: самобутстрап. Раньше панель надо было вешать на камеру вручную - если компонента
+    // в сцене не было (новая сцена, пересозданная камера), скиллы/характеристики/шмот молча пропадали.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void EnsureExists()
+    {
+        if (Object.FindFirstObjectByType<HeroBottomPanelUI>() != null) return;
+        var go = new GameObject("HeroBottomPanelUI (авто)");
+        go.AddComponent<HeroBottomPanelUI>();
+        Debug.Log("[НИЖНЯЯ ПАНЕЛЬ] Компонент не найден в сцене - создан автоматически (ОБНОВЛЕНИЕ 85)");
+    }
+
     void Start()
     {
         font = Resources.GetBuiltinResource(typeof(Font), "LegacyRuntime.ttf") as Font;
@@ -155,6 +167,18 @@ public class HeroBottomPanelUI : MonoBehaviour
 
     void Update()
     {
+        // ОБНОВЛЕНИЕ 85: если панель так и не построена (например Canvas появился позже нашего Start) -
+        // достраиваем с ретраем, а не молчим до перезапуска сцены
+        if (RootRect == null)
+        {
+            panelRetryTimer -= Time.deltaTime;
+            if (panelRetryTimer.CompareTo(0f) != 1)
+            {
+                panelRetryTimer = 0.5f;
+                BuildPanel();
+            }
+        }
+
         // герой спавнится в рантайме — ищем с ретраем (общий паттерн проекта)
         if (hero == null)
         {
@@ -201,8 +225,20 @@ public class HeroBottomPanelUI : MonoBehaviour
             canvas = FindAnyObjectByType(typeof(Canvas)) as Canvas;
         if (canvas == null)
         {
-            Debug.LogWarning("[НИЖНЯЯ ПАНЕЛЬ] Canvas не найден — панель не построена");
-            return;
+            // ОБНОВЛЕНИЕ 85: раньше здесь был выход с warning - и панель НЕ СТРОИЛАСЬ НИКОГДА.
+            // Так скиллы/характеристики/шмот молча исчезали, если Canvas в сцене нет или
+            // HeroStatsBarsUI ещё не успел его создать (порядок Start не гарантирован).
+            // Теперь создаём Canvas сами - ровно как HeroStatsBarsUI.
+            GameObject canvasObj = new GameObject("MainGame_HUD_Canvas");
+            canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+
+            canvasObj.AddComponent<GraphicRaycaster>();
+            Debug.Log("[НИЖНЯЯ ПАНЕЛЬ] Canvas в сцене не найден - создан автоматически (ОБНОВЛЕНИЕ 85)");
         }
 
         // ОБНОВЛЕНИЕ 24: окно описания (тултип) — одно поверх всего HUD, создаётся кодом
