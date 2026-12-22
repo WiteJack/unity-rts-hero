@@ -379,7 +379,7 @@ public class MainMenuUI : MonoBehaviour
         MakeBar(root.transform, "Right", new Vector2(frameSize.x * 0.5f, 0f), new Vector2(thickness, frameSize.y), color);
     }
 
-    private void MakeBar(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
+    private Image MakeBar(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
@@ -389,6 +389,7 @@ public class MainMenuUI : MonoBehaviour
         var img = go.AddComponent<Image>();
         img.color = color;
         img.raycastTarget = false;
+        return img;
     }
 
     private static void EnsureEventSystem()
