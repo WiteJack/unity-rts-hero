@@ -5,15 +5,25 @@ using UnityEngine;
 public class CameraHealthBars : MonoBehaviour
 {
     [Header("Настройки отображения")]
-    [Tooltip("Показывать полоски даже тем, у кого 100% ХП (над Героем показывается всегда)")]
+    [Tooltip("ОБНОВЛЕНИЕ 83: дополнительно показывать бары всех РАНЕНЫХ юнитов (основной фильтр Об.83 - только атакующие Героя)")]
     public bool showFullHealthBars = false;
 
     [Tooltip("Высота полоски над центром объекта (в метрах)")]
     public float unitHeightOffset = 2.2f;
     public float buildingHeightOffset = 3.5f;
 
-    [Tooltip("Размеры полоски на экране (в пикселях)")]
-    public Vector2 barSize = new Vector2(54f, 6f);
+    [Tooltip("ОБНОВЛЕНИЕ 84: базовый размер полоски на экране (в пикселях, на дистанции referenceDistance)")]
+    public Vector2 barSize = new Vector2(64f, 8f);
+
+    [Header("ОБНОВЛЕНИЕ 84: масштаб как в WC3")]
+    [Tooltip("На этой дистанции (в метрах) полоска имеет ровно размер barSize; ближе - крупнее, дальше - мельче")]
+    public float referenceDistance = 8f;
+
+    [Tooltip("Минимальный масштаб полоски для далёких юнитов (чтобы не исчезала)")]
+    public float minBarScale = 0.7f;
+
+    [Tooltip("Максимальный масштаб полоски для близких юнитов")]
+    public float maxBarScale = 2.5f;
 
     [Header("Цвета полосок")]
     [Tooltip("Приятный жемчужно-белый цвет для Героя")]
@@ -28,8 +38,8 @@ public class CameraHealthBars : MonoBehaviour
     [Tooltip("Цвет противников")]
     public Color enemyColor = new Color(0.937f, 0.267f, 0.267f, 1f); // Красный
 
-    [Tooltip("Цвет тёмной подложки-рамки")]
-    public Color backgroundColor = new Color(0.08f, 0.08f, 0.1f, 0.8f);
+    [Tooltip("ОБНОВЛЕНИЕ 84: цвет подложки-рамки (как в WC3 - чёрная, полностью непрозрачная)")]
+    public Color backgroundColor = new Color(0f, 0f, 0f, 1f);
 
     [Header("Номера слоёв в проекте")]
     public int playerLayer = 6;
@@ -41,6 +51,22 @@ public class CameraHealthBars : MonoBehaviour
     private Texture2D whiteTex;
     private float scanTimer = 0f;
 
+    // ОБНОВЛЕНИЕ 83: приватная цель BattleAI - показываем бар юнита только когда он атакует Героя
+    private static FieldInfo aiTargetField;
+
+    // ОБНОВЛЕНИЕ 83: самобутстрап. Раньше бары молча не рисовались, если компонент забыли повесить
+    // на камеру (сцены в репозитории нет) или у камеры не тег MainCamera. Теперь если в сцене нет
+    // ни одного CameraHealthBars - создаём объект сами при загрузке сцены.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void EnsureExists()
+    {
+if (SceneKind.IsMenuScene) return; // в сцене меню игровые UI не создаём (ОБНОВЛЕНИЕ 92)
+        if (Object.FindFirstObjectByType<CameraHealthBars>() != null) return;
+        var go = new GameObject("CameraHealthBars (авто)");
+        go.AddComponent<CameraHealthBars>();
+        Debug.Log("[HP-БАРЫ] Компонент не найден в сцене - создан автоматически (ОБНОВЛЕНИЕ 83)");
+    }
+
     private class TrackedEntity
     {
         public Transform targetTransform;
@@ -48,6 +74,8 @@ public class CameraHealthBars : MonoBehaviour
         public UnitStats unitStats;
         public bool isBuilding;
         public Color barColor;
+        public BattleAI battleAI;       // ОБНОВЛЕНИЕ 83: чья цель - проверяем "атакует ли Героя"
+        public bool isAttackingHero;    // ОБНОВЛЕНИЕ 83: бар юнита показываем только если true
     }
 
     private readonly Dictionary<Transform, TrackedEntity> trackedEntities = new Dictionary<Transform, TrackedEntity>();
@@ -60,6 +88,10 @@ public class CameraHealthBars : MonoBehaviour
     {
         cam = GetComponent<Camera>();
         if (cam == null) cam = Camera.main;
+        if (cam == null) cam = Object.FindFirstObjectByType<Camera>(); // ОБНОВЛЕНИЕ 83: любая камера сцены
+
+        if (aiTargetField == null)
+            aiTargetField = typeof(BattleAI).GetField("currentTarget", BindingFlags.NonPublic | BindingFlags.Instance);
 
         // Создаём в памяти 1 пиксель белой текстуры для быстрой отрисовки всех полосок
         whiteTex = new Texture2D(1, 1);
@@ -72,6 +104,13 @@ public class CameraHealthBars : MonoBehaviour
 
     void Update()
     {
+        if (cam == null) // ОБНОВЛЕНИЕ 83: камера могла появиться позже - добираем, а не молчим без баров
+        {
+            cam = Camera.main;
+            if (cam == null) cam = Object.FindFirstObjectByType<Camera>();
+            if (cam == null) return;
+        }
+
         scanTimer -= Time.deltaTime;
         if (scanTimer.CompareTo(0f) != 1)
         {
@@ -116,9 +155,25 @@ public class CameraHealthBars : MonoBehaviour
                     heroStats = null,
                     unitStats = u,
                     isBuilding = isBld,
-                    barColor = GetColorForLayer(u.gameObject.layer)
+                    barColor = GetColorForLayer(u.gameObject.layer),
+                    battleAI = u.GetComponentInParent<BattleAI>()
                 });
             }
+        }
+
+        // ОБНОВЛЕНИЕ 83: раз в 0.25 с определяем, атакует ли юнит Героя.
+        // Бар юнита показываем ТОЛЬКО если его BattleAI.currentTarget - это Герой.
+        // У Героя бар всегда. Переключил цель с Героя (Об.80) - бар исчез.
+        foreach (var kvp in trackedEntities)
+        {
+            TrackedEntity item = kvp.Value;
+            if (item.heroStats != null) { item.isAttackingHero = true; continue; }
+            item.isAttackingHero = false;
+            if (item.battleAI == null || aiTargetField == null) continue;
+
+            Transform target = aiTargetField.GetValue(item.battleAI) as Transform;
+            if (target == null) continue;
+            item.isAttackingHero = target.GetComponentInParent<HeroStats>() != null;
         }
     }
 
@@ -175,8 +230,11 @@ public class CameraHealthBars : MonoBehaviour
 
             float ratio = Mathf.Clamp01(curHp / maxHp);
 
-            // Показываем полоску всегда для Героя, либо если включена галочка, либо когда юнит/здание ранены
-            bool shouldShow = (item.heroStats != null) || showFullHealthBars || (ratio.CompareTo(0.999f) == -1);
+            // ОБНОВЛЕНИЕ 83: у юнитов бар показывается ТОЛЬКО когда юнит атакует Героя
+            // (цель его BattleAI = Герой). Галочка showFullHealthBars дополнительно
+            // возвращает старое поведение - показывать всех раненых.
+            bool shouldShow = (item.heroStats != null) || item.isAttackingHero ||
+                              (showFullHealthBars && (ratio.CompareTo(0.999f) == -1));
             if (!shouldShow) continue;
 
             float hOffset = item.isBuilding ? buildingHeightOffset : unitHeightOffset;
@@ -191,13 +249,23 @@ public class CameraHealthBars : MonoBehaviour
             float guiX = screenPos.x;
             float guiY = Screen.height - screenPos.y;
 
-            float width = item.isBuilding ? barSize.x * 1.4f : barSize.x;
-            float height = item.isBuilding ? barSize.y + 1f : barSize.y;
+            // ОБНОВЛЕНИЕ 84: масштаб полоски зависит от дистанции (как в WC3) - близкие юниты
+            // крупнее, далёкие мельче, но не исчезают. Раньше полоска была фиксированных 54х6
+            // пикселей с полупрозрачной подложкой и сливалась с фоном на любой дистанции.
+            float dist = Mathf.Max(1f, screenPos.z);
+            float scale = Mathf.Clamp(referenceDistance / dist, minBarScale, maxBarScale);
+
+            float width = (item.isBuilding ? barSize.x * 1.4f : barSize.x) * scale;
+            float height = (item.isBuilding ? (barSize.y + 2f) : barSize.y) * scale;
 
             Rect bgRect = new Rect(guiX - width * 0.5f, guiY - height * 0.5f, width, height);
-            Rect fillRect = new Rect(bgRect.x + 1f, bgRect.y + 1f, (width - 2f) * ratio, height - 2f);
 
-            // 1. Рисуем тёмную подложку
+            // ОБНОВЛЕНИЕ 84: чёрная непрозрачная рамка как в WC3 - толщина растёт вместе с полоской
+            float border = Mathf.Max(1f, height * 0.18f);
+            Rect fillRect = new Rect(bgRect.x + border, bgRect.y + border,
+                Mathf.Max(0f, (width - border * 2f) * ratio), Mathf.Max(1f, height - border * 2f));
+
+            // 1. Рисуем чёрную рамку-подложку (полностью непрозрачную, как в WC3)
             GUI.color = backgroundColor;
             GUI.DrawTexture(bgRect, whiteTex);
 
