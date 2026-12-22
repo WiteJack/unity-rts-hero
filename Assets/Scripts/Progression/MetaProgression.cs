@@ -13,7 +13,8 @@ using System.IO;
 ///   - каждый мет-уровень персонажа = +1 очко атрибута этому персонажу.
 ///
 /// МЕТА-ИГРОК (общая):
-///   - 1 уровень героя за катку = 1 очко опыта игроку (множитель карты НЕ применяется);
+///   - 1 МЕТ-УРОВЕНЬ ПРОГРЕССИИ ПЕРСОНАЖА за катку = 1 очко опыта игроку (правка владельца:
+///     раньше было «1 уровень героя = 1 очко» — НЕПРАВИЛЬНО, зависеть должно от мет-уровней персонажа);
 ///   - стоимость мет-уровня игрока = ур×10; кап 1000 уровня.
 ///   - жетоны героев (1 мет-уровень = 1 жетон) — ПОЗЖЕ, сейчас не реализуемы.
 ///
@@ -188,13 +189,15 @@ public class MetaProgression : MonoBehaviour
             charPointsFloat += Mathf.Ceil(l / 10f) * mapMultiplier;
         int charPoints = Mathf.FloorToInt(charPointsFloat);
 
-        // МЕТА-ИГРОК: 1 уровень героя = 1 очко (множитель карты НЕ применяется)
-        int playerPoints = levelsGained;
-
         var cm = GetOrCreateCharacter(heroId);
         int oldCharLevel = cm.level;
         cm.xp += charPoints;
         int boughtCharLevels = BuyCharacterLevels(cm);
+
+        // МЕТА-ИГРОК (правка владельца): 1 купленный МЕТ-УРОВЕНЬ персонажа = 1 очко опыта игроку
+        // (НЕ уровни героя — уровни героя определяют только очки меты-персонажа)
+        int playerPoints = boughtCharLevels;
+
         int oldPlayerLevel = data.playerLevel;
         data.playerXP += playerPoints;
         int boughtPlayerLevels = BuyPlayerLevels();
@@ -205,18 +208,19 @@ public class MetaProgression : MonoBehaviour
         {
             Debug.Log($"{LogPrefix} Начисление: уровней героя за катку {levelsGained} ({heroStartLevel} → {endLevel}), множитель карты x{mapMultiplier}");
             Debug.Log($"{LogPrefix} Мета-персонаж «{heroId}»: +{charPoints} очков опыта (Σ ceil(ур/10)×{mapMultiplier}), опыт {cm.xp}, мет-уровень {oldCharLevel} → {cm.level} (+{boughtCharLevels}), очков атрибутов ждёт выбора: {cm.unspentAttributePoints}");
-            Debug.Log($"{LogPrefix} Мета-игрок: +{playerPoints} очков, опыт {data.playerXP}, мет-уровень {oldPlayerLevel} → {data.playerLevel} (+{boughtPlayerLevels}), кап {playerLevelCap}");
+            Debug.Log($"{LogPrefix} Мета-игрок: +{playerPoints} очков (по числу купленных мет-уровней персонажа), опыт {data.playerXP}, мет-уровень {oldPlayerLevel} → {data.playerLevel} (+{boughtPlayerLevels}), кап {playerLevelCap}");
             Debug.Log($"{LogPrefix} Сохранено: {savePath}");
         }
 
         // Живые бары end-экрана (доля = опыт / стоимость следующего мет-уровня)
+        // Правка владельца: в подписи баров добавлен мет-уровень («Прогрессия персонажа ур N»)
         float charFrac = FractionFor(cm.xp, cm.level, int.MaxValue);
         float playerFrac = FractionFor(data.playerXP, data.playerLevel, playerLevelCap);
         if (EndOfRunScreen.Instance != null)
         {
             EndOfRunScreen.Instance.SetProgressionBars(
-                charFrac, $"{cm.xp} / {NextLevelCost(cm.level)}",
-                playerFrac, $"{data.playerXP} / {NextLevelCost(data.playerLevel)}");
+                charFrac, $"Прогрессия персонажа ур {cm.level}", $"{cm.xp} / {NextLevelCost(cm.level)}",
+                playerFrac, $"Прогрессия игрока ур {data.playerLevel}", $"{data.playerXP} / {NextLevelCost(data.playerLevel)}");
         }
 
         // Меню выбора атрибута — только если есть что распределять (ручной выбор, НЕ рандом)

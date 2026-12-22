@@ -51,6 +51,8 @@ public class EndOfRunScreen : MonoBehaviour
     private Image playerFill;    // ОБНОВЛЕНИЕ 90: сюда подключим реальную прогрессию игрока
     private Text characterValue; // ОБНОВЛЕНИЕ 90: текст значения на баре персонажа («N / M»)
     private Text playerValue;    // ОБНОВЛЕНИЕ 90: текст значения на баре игрока («N / M»)
+    private Text characterLabel; // ОБНОВЛЕНИЕ 90 (правка владельца): подпись бара персонажа («... ур N»)
+    private Text playerLabel;    // ОБНОВЛЕНИЕ 90 (правка владельца): подпись бара игрока («... ур M»)
 
     public static EndOfRunScreen Instance { get; private set; }
 
@@ -170,16 +172,16 @@ public class EndOfRunScreen : MonoBehaviour
 
         // Бары прогрессии: персонаж → игрок, по центру полосы (без наезда на заголовок и друг на друга)
         characterFill = CreateProgressBar(bandGO.transform, "Bar_Character", font,
-            "Прогрессия персонажа", new Vector2(0f, 12f), out characterValue);
+            "Прогрессия персонажа", new Vector2(0f, 12f), out characterValue, out characterLabel);
         playerFill = CreateProgressBar(bandGO.transform, "Bar_Player", font,
-            "Прогрессия игрока", new Vector2(0f, -68f), out playerValue);
+            "Прогрессия игрока", new Vector2(0f, -68f), out playerValue, out playerLabel);
 
         built = true;
     }
 
-    /// <summary>Создаёт подпись + трек + заполнение + текст значения. Возвращает Image заполнения и Text значения (для Об.90).</summary>
+    /// <summary>Создаёт подпись + трек + заполнение + текст значения. Возвращает Image заполнения, Text значения и Text подписи (для Об.90).</summary>
     private Image CreateProgressBar(Transform parent, string name, Font font,
-        string label, Vector2 offsetFromBandCenter, out Text valueText)
+        string label, Vector2 offsetFromBandCenter, out Text valueText, out Text labelText)
     {
         // Контейнер, центрированный по полосе
         var containerGO = new GameObject(name);
@@ -194,7 +196,7 @@ public class EndOfRunScreen : MonoBehaviour
         // Подпись над баром
         var labelGO = new GameObject(name + "_Label");
         labelGO.transform.SetParent(containerGO.transform, false);
-        var labelText = labelGO.AddComponent<Text>();
+        labelText = labelGO.AddComponent<Text>(); // сразу в out-параметр (Об.90, правка владельца: подпись обновляемая)
         labelText.font = font;
         labelText.fontSize = 24;
         labelText.fontStyle = FontStyle.Bold;
@@ -258,10 +260,11 @@ public class EndOfRunScreen : MonoBehaviour
 
     /// <summary>
     /// ОБНОВЛЕНИЕ 90: заполнить бары реальной метой-прогрессией (вызывает MetaProgression при победе).
-    /// Доли 0..1; value-строки вида «N / M» (опыт / стоимость следующего мет-уровня).
+    /// Доли 0..1; подписи — с мет-уровнем («Прогрессия персонажа ур N», правка владельца);
+    /// value-строки вида «N / M» (опыт / стоимость следующего мет-уровня).
     /// </summary>
-    public void SetProgressionBars(float characterFraction, string characterValue,
-        float playerFraction, string playerValue)
+    public void SetProgressionBars(float characterFraction, string characterLabelText, string characterValue,
+        float playerFraction, string playerLabelText, string playerValue)
     {
         EnsureCanvas();
         if (characterFill != null)
@@ -270,6 +273,8 @@ public class EndOfRunScreen : MonoBehaviour
             playerFill.rectTransform.sizeDelta = new Vector2(barWidth * Mathf.Clamp01(playerFraction), 0f);
         if (this.characterValue != null) this.characterValue.text = characterValue ?? "";
         if (this.playerValue != null) this.playerValue.text = playerValue ?? "";
+        if (characterLabel != null && !string.IsNullOrEmpty(characterLabelText)) characterLabel.text = characterLabelText;
+        if (playerLabel != null && !string.IsNullOrEmpty(playerLabelText)) playerLabel.text = playerLabelText;
         Debug.Log($"[ЭКРАН-КОНЦА] Бары прогрессии обновлены: персонаж {characterFraction:P0}, игрок {playerFraction:P0}");
     }
 }
