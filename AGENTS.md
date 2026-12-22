@@ -781,6 +781,8 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 - **Гейты бутстрапов** (по 1 строке `if (SceneKind.IsMenuScene) return;`): CameraHealthBars (CRLF), MatchTimer, HeroBottomPanelUI, AttributeMenuUI — игровые UI не создаются в сцене меню. MetaProgression бутстрапится ВСЕГДА (нужен в меню для уровня, DontDestroyOnLoad — данные грузятся один раз).
 - **MetaProgression.cs**: + `public int GetMetaPlayerLevel()`.
 
+Правка №1 (коммит `d409efe`, ждёт теста): «Уровень игрока: N» перенесён на корень канваса — виден СРАЗУ при запуске меню; под ним полоса опыта (подложка #1F212C, заполнение #1A3B8B, подпись «опыт / стоимость» мелким шрифтом), поллинг 0.5 с ВСЕГДА (не только в подменю); MetaProgression += `GetPlayerXPFraction()` / `GetPlayerXPText()`. Рамка персонажа: вместо «(пока один герой)» — портрет Андрона `Assets/Resources/UI/AndronPortrait.png` (256×256, нарисован PIL, плоский стиль империи: синий шлем с ДВУМЯ РЯДАМИ зубцов короны по правкам владельца, светлый верх, визор; перерисовка — /tmp-скрипт make_portrait.py, копия в /workspace/zinfo10/design/m92/) + подпись «Андрон»; грузится `Resources.Load<Texture2D>("UI/AndronPortrait")` + Sprite.Create, при отсутствии PNG — лог [МЕНЮ] и рамка только с именем.
+
 Ручные шаги владельца: создать пустую сцену с именем содержащим "menu" (напр. MainMenu), добавить в Build Settings; вписать имя сцены катки в `gameSceneName` (MainMenuUI.cs, одна строка).
 
 Статус: ждёт теста владельца. Следующие шаги меню: жетоны героев (1 мет-уровень игрока = 1 жетон = 1 герой) в рамке выбора персонажа; «По сети» (Steam) и «Локальная сеть» (Radmin VPN, Mirror/Netcode + LAN-транспорт, «Найденные лобби» по net.png) — только по явной команде.
