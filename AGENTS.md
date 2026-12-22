@@ -756,6 +756,22 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 - Файлы для ручного копирования: MetaProgression.cs, EndOfRunScreen.cs, AttributeMenuUI.cs (raw в PR-комментарии). HeroStats/роллы/BattleAI/MatchTimer не тронуты.
 - Статус: ждёт теста владельца (Match Duration=10 → несколько уровней герою → бары циклами + тик уровня, пауза ~2 с, тёмное меню плавно проявляется).
 
+## Обновление 91 — фикс накопительного лага (трупы мобов) — ЖДЁТ ТЕСТА ВЛАДЕЛЬЦА
+Симптом владельца: «со временем начинает тупить персонаж и виснет управление, начинается сильная задержка, помоему замби тоже тупят».
+
+Диагноз (подтверждён чтением кода): `UnitStats.Die()` ставил только `isDead` + `anim.SetTrigger("OnDeath")` + `agent.isStopped` — труп зомби оставался в сцене НАВСЕГДА. Grep по всему `Destroy(` подтвердил: никто трупы мобов не удалял. Последствия: (а) NavMeshAgent трупа оставался включённым (isStopped НЕ снимает агента с учёта NavMesh — обрабатывался каждый кадр); (б) BattleAI и EnemyMarchToBase трупов крутили Update каждый кадр; (в) коллайдеры трупов попадали в физические выборки (UnitSeparation и т.п.); (г) `CameraHealthBars.ScanEntities` (каждые 0.25 с, FindObjectsByType) тащил растущий список трупов; (д) `Debug.Log` на каждый удар («[МОБ] получил урон») копил сотни записей в консоли редактора. НЕ являются причиной: DamagePopup (пул корректен), MetaProgression (поллинг 0.5 с), патчи Об.90.
+
+Решение (только `Assets/Scripts/Units/UnitStats.cs`, CRLF, коммит `f470f10`):
+- в `Die()` мгновенно: `agent.enabled = false` (снимает с учёта NavMesh), выключение всех коллайдеров, всех BattleAI (children + parent), всех EnemyMarchToBase (children + parent) у трупа; guard `if (isDead) return;` от повторного вызова;
+- труп удаляется через `corpseLifetime = 3f` (поле **Corpse Lifetime** в инспекторе) корутиной `CorpseCleanupRoutine` — успевает отыграть анимацию смерти;
+- **нейтралы-волки исключены**: при наличии NeutralFactionTag — старое поведение + `agent.isStopped = true`, БЕЗ отключений и БЕЗ Destroy (волки возрождаются ТЕМ ЖЕ объектом через `NeutralFactionTag.RespawnRoutine`);
+- поле `logDamageTaken = false` (галочка **Log Damage Taken**): спам-лог урона «[МОБ] получил урон» выключен по умолчанию, включать только для отладки;
+- опыт/золото не страдают: ExperienceReward/EnemyGoldReward начисляют по флагу isDead в первом Update после смерти, задолго до Destroy.
+
+Не тронуты: HeroStats, BattleAI (файл), HeroMovement, CombatRangeStopper, NeutralFactionTag, EnemyMarchToBase (файлы), CameraHealthBars, DamagePopup, SpawnEnemy.
+
+Статус: ждёт теста владельца (длинная катка — FPS больше не падает со временем, труп исчезает через 3 с). Если лаг останется — просить вывод Profiler.
+
 ## Дальше по плану
 
 1. Добавление союзников: у владельца есть только FBX-модели — префабы союзников ещё не собраны (следующая сессия).
