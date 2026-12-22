@@ -323,6 +323,21 @@ public class MetaProgression : MonoBehaviour
     /// <summary>Мет-уровень игрока (для главного меню, ОБНОВЛЕНИЕ 92).</summary>
     public int GetMetaPlayerLevel() { return data != null ? data.playerLevel : 0; }
 
+    /// <summary>Мет-игрок: доля заполнения полосы опыта (0..1) для главного меню (ОБНОВЛЕНИЕ 92, правка №1).</summary>
+    public float GetPlayerXPFraction()
+    {
+        if (data == null) return 0f;
+        int cost = NextLevelCost(data.playerLevel);
+        return cost <= 0 ? 0f : Mathf.Clamp01((float)data.playerXP / cost);
+    }
+
+    /// <summary>Мет-игрок: «опыт / стоимость следующего уровня» для главного меню (ОБНОВЛЕНИЕ 92, правка №1).</summary>
+    public string GetPlayerXPText()
+    {
+        if (data == null) return "0 / 0";
+        return data.playerXP + " / " + NextLevelCost(data.playerLevel);
+    }
+
     /// <summary>Мета-атрибуты текущего героя в порядке AttrNames (для меню атрибутов). null — героя нет.</summary>
     public int[] GetCurrentHeroMetaAttributes()
     {

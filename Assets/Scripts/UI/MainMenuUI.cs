@@ -42,6 +42,8 @@ public class MainMenuUI : MonoBehaviour
     private Text toastLabel;
     private CanvasGroup canvasGroup;
     private float levelPollTimer;
+    private Image xpFill;             // ОБНОВЛЕНИЕ 92 правка №1: заполнение полосы опыта игрока
+    private Text playerXPText;        // ОБНОВЛЕНИЕ 92 правка №1: подпись «опыт / стоимость» на полосе
 
     private const string LogPrefix = "[МЕНЮ]";
 
@@ -132,21 +134,40 @@ public class MainMenuUI : MonoBehaviour
         MakeTextButton(canvas.transform, "Выход", 44f, ColLight,
             new Vector2(-640f, -230f), new Vector2(460f, 64f), TextAnchor.MiddleLeft, OnExitClicked);
 
+        // ---------- УРОВЕНЬ ИГРОКА (всегда виден при запуске, правка №1 ОБНОВЛЕНИЕ 92) ----------
+        playerLevelLabel = MakeText(canvas.transform, "PlayerLevel", "Уровень игрока: 0", 36f, ColLight,
+            new Vector2(-640f, 480f), new Vector2(560f, 48f), TextAnchor.MiddleLeft);
+        // полоса опыта: тёмная подложка + синее заполнение + подпись «опыт / стоимость»
+        var xpBg = MakeBar(canvas.transform, "XPBarBg", new Vector2(-640f, 438f), new Vector2(460f, 22f),
+            new Color(0.12f, 0.13f, 0.17f));
+        var fillGO = new GameObject("XPBarFill");
+        fillGO.transform.SetParent(xpBg.transform, false);
+        var frect = fillGO.AddComponent<RectTransform>();
+        frect.anchorMin = Vector2.zero;
+        frect.anchorMax = new Vector2(0f, 1f);
+        frect.offsetMin = Vector2.zero;
+        frect.offsetMax = Vector2.zero;
+        xpFill = fillGO.AddComponent<Image>();
+        xpFill.color = ColAccent;
+        playerXPText = MakeText(xpBg.transform, "XPText", "", 15f, ColLine, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+        var ptrect = playerXPText.rectTransform;
+        ptrect.anchorMin = Vector2.zero;
+        ptrect.anchorMax = Vector2.one;
+        ptrect.offsetMin = Vector2.zero;
+        ptrect.offsetMax = Vector2.zero;
+
         // ---------- ПОДМЕНЮ ОДИНОЧНОЙ ИГРЫ (скрыто до нажатия ОБОРОНА) ----------
         soloMenu = new GameObject("SoloMenu");
         soloMenu.transform.SetParent(canvas.transform, false);
         soloMenu.SetActive(false);
 
-        // «Уровень игрока: N» — слева сверху (мета-уровень из MetaProgression)
-        playerLevelLabel = MakeText(soloMenu.transform, "PlayerLevel", "Уровень игрока: 0", 36f, ColLight,
-            new Vector2(-640f, 470f), new Vector2(560f, 48f), TextAnchor.MiddleLeft);
-
         // «Выберите персонажа» + рамка-заглушка (герой пока один)
         MakeText(soloMenu.transform, "PickCharLabel", "Выберите персонажа", 34f, ColLight,
             new Vector2(330f, 470f), new Vector2(460f, 44f), TextAnchor.MiddleLeft);
         MakeFrame(soloMenu.transform, "CharFrame", new Vector2(330f, 180f), new Vector2(380f, 460f), 4f, ColLine);
-        MakeText(soloMenu.transform, "CharHint", "(пока один герой)", 26f, WithAlpha(ColLine, 0.7f),
-            new Vector2(330f, 180f), new Vector2(340f, 40f), TextAnchor.MiddleCenter);
+        LoadHeroPortrait(); // портрет Андрона в рамке выбора (правка №1 ОБНОВЛЕНИЕ 92)
+        MakeText(soloMenu.transform, "CharName", "Андрон", 32f, ColLight,
+            new Vector2(330f, 25f), new Vector2(340f, 44f), TextAnchor.MiddleCenter);
 
         // «Выберите карту» + кнопки карт
         MakeText(soloMenu.transform, "PickMapLabel", "Выберите карту", 34f, ColLight,
@@ -166,6 +187,9 @@ public class MainMenuUI : MonoBehaviour
         toastLabel = MakeText(canvas.transform, "Toast", "", 34f, ColLine,
             new Vector2(0f, -260f), new Vector2(800f, 60f), TextAnchor.MiddleCenter);
         toastLabel.gameObject.SetActive(false);
+
+        // сразу показываем актуальный уровень/опыт (поллинг догонит через 0.5 с)
+        RefreshPlayerLevel();
     }
 
     // ==================== ОБРАБОТЧИКИ ====================
@@ -199,12 +223,42 @@ public class MainMenuUI : MonoBehaviour
         SceneManager.LoadScene(gameSceneName);
     }
 
+    /// <summary>Портрет героя (правка №1 ОБНОВЛЕНИЕ 92): PNG из Assets/Resources/UI/AndronPortrait.png.</summary>
+    private void LoadHeroPortrait()
+    {
+        var tex = Resources.Load<Texture2D>("UI/AndronPortrait");
+        if (tex == null)
+        {
+            Debug.Log(LogPrefix + " Портрет не найден: Assets/Resources/UI/AndronPortrait.png — в рамке будет только имя");
+            return;
+        }
+        var go = new GameObject("HeroPortrait");
+        go.transform.SetParent(soloMenu.transform, false);
+        var rect = go.AddComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(340f, 340f);
+        rect.anchoredPosition = new Vector2(330f, 250f);
+        var img = go.AddComponent<Image>();
+        img.sprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect);
+        img.preserveAspect = true;
+        img.raycastTarget = false;
+    }
+
     private void RefreshPlayerLevel()
     {
         int level = 0;
+        float frac = 0f;
+        string xpText = "";
         var meta = MetaProgression.Instance;
-        if (meta != null) level = meta.GetMetaPlayerLevel();
+        if (meta != null)
+        {
+            level = meta.GetMetaPlayerLevel();
+            frac = meta.GetPlayerXPFraction();
+            xpText = meta.GetPlayerXPText();
+        }
         playerLevelLabel.text = "Уровень игрока: " + level;
+        if (xpFill != null)
+            xpFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(frac), 1f);
+        if (playerXPText != null) playerXPText.text = xpText;
     }
 
     private void ShowToast(string message)
@@ -235,16 +289,11 @@ public class MainMenuUI : MonoBehaviour
 
     private void Update()
     {
-        // пока открыто подменю — раз в 0.5 с обновляем уровень игрока (дешёвый поллинг)
-        if (soloMenu != null && soloMenu.activeSelf)
-        {
-            levelPollTimer += Time.unscaledDeltaTime;
-            if (levelPollTimer >= 0.5f)
-            {
-                levelPollTimer = 0f;
-                RefreshPlayerLevel();
-            }
-        }
+        // уровень игрока + полоса опыта всегда видны — обновляем раз в 0.5 с (дешёвый поллинг, правка №1)
+        levelPollTimer += Time.unscaledDeltaTime;
+        if (levelPollTimer < 0.5f) return;
+        levelPollTimer = 0f;
+        RefreshPlayerLevel();
     }
 
     // ==================== UI-ХЕЛПЕРЫ ====================
