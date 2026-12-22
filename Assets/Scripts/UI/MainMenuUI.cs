@@ -230,7 +230,7 @@ public class MainMenuUI : MonoBehaviour
             ShowToast("Сначала выбери карту");
             return;
         }
-        string sceneName = GetSceneNameByBuildIndex(selectedMapBuildIndex);
+        string sceneName = GetBuildSceneName(selectedMapBuildIndex);
         Debug.Log(LogPrefix + " Старт катки: загружаю сцену \"" + sceneName + "\" (build index " + selectedMapBuildIndex + ")");
         Time.timeScale = 1f;
         SceneManager.LoadScene(selectedMapBuildIndex); // грузим по номеру в Build Settings — имя сцены может быть любым
@@ -251,7 +251,7 @@ public class MainMenuUI : MonoBehaviour
         int total = SceneManager.sceneCountInBuildSettings;
         for (int i = 0; i < total; i++)
         {
-            string sceneName = GetSceneNameByBuildIndex(i);
+            string sceneName = GetBuildSceneName(i);
             if (string.IsNullOrEmpty(sceneName)) continue;
             string low = sceneName.ToLowerInvariant();
             if (low.Contains("menu") || low.Contains("меню")) continue; // сцена меню — не карта
@@ -317,7 +317,7 @@ public class MainMenuUI : MonoBehaviour
         }
         selectedMapBuildIndex = buildIndex;
         RefreshMapHighlights();
-        string sceneName = GetSceneNameByBuildIndex(buildIndex);
+        string sceneName = GetBuildSceneName(buildIndex);
         if (mapHint != null) mapHint.text = "Карта «" + sceneName + "» выбрана — нажми ещё раз, чтобы начать бой";
         Debug.Log(LogPrefix + " Выбрана карта: \"" + sceneName + "\" (build index " + buildIndex + "). Повторный клик по ней — старт.");
     }
@@ -366,13 +366,43 @@ public class MainMenuUI : MonoBehaviour
             : " Выбор персонажа снят"));
     }
 
-    /// <summary>Имя сцены по build index (без пути и расширения).</summary>
-    private static string GetSceneNameByBuildIndex(int buildIndex)
+    /// <summary>
+    /// Имя сцены по её номеру среди ВКЛЮЧЁННЫХ сцен Build Settings (без пути и расширения).
+    /// ВАЖНО: у SceneManager НЕТ метода GetScenePathByBuildIndex (CS0117) — в редакторе
+    /// имена берём из UnityEditor.EditorBuildSettings (только включённые сцены), в собранной
+    /// игре — через внутренний SceneUtility (reflection), а если и он недоступен — «Карта N».
+    /// </summary>
+    private static string GetBuildSceneName(int ordinal)
     {
-        if (buildIndex < 0 || buildIndex >= SceneManager.sceneCountInBuildSettings) return null;
-        string path = SceneManager.GetScenePathByBuildIndex(buildIndex);
-        if (string.IsNullOrEmpty(path)) return null;
-        return System.IO.Path.GetFileNameWithoutExtension(path);
+        if (ordinal < 0 || ordinal >= SceneManager.sceneCountInBuildSettings) return null;
+#if UNITY_EDITOR
+        int enabledIndex = -1;
+        foreach (var s in UnityEditor.EditorBuildSettings.scenes)
+        {
+            if (s == null || !s.enabled) continue; // выключенные/удалённые сцены пропускаем
+            enabledIndex++;
+            if (enabledIndex == ordinal)
+                return System.IO.Path.GetFileNameWithoutExtension(s.path);
+        }
+        return null;
+#else
+        try
+        {
+            var sceneUtility = typeof(SceneManager).Assembly.GetType("UnityEngine.SceneManagement.SceneUtility");
+            var method = sceneUtility != null ? sceneUtility.GetMethod("GetScenePathByBuildIndex") : null;
+            if (method != null)
+            {
+                string path = method.Invoke(null, new object[] { ordinal }) as string;
+                if (!string.IsNullOrEmpty(path))
+                    return System.IO.Path.GetFileNameWithoutExtension(path);
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.Log(LogPrefix + " Имена сцен в собранной игре недоступны (" + e.Message + ") — карточки будут называться «Карта N»");
+        }
+        return "Карта " + (ordinal + 1); // публичного API имён сцен в собранной игре нет — безопасная заглушка
+#endif
     }
 
     /// <summary>Портрет героя (правка №1 ОБНОВЛЕНИЕ 92): PNG из Assets/Resources/UI/AndronPortrait.png.</summary>
