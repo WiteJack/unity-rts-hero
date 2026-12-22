@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -15,8 +16,10 @@ using UnityEngine.UI;
 /// 2) Нажатие «ОБОРОНА» (или «Локальная сеть» — пока та же логика для тестов) открывает
 ///    подменю на ЭТОМ ЖЕ экране: «Уровень игрока» (слева сверху), «Выберите персонажа» (рамка),
 ///    «Выберите карту» + кнопки «Доступная карта» / «Не доступная карта».
-/// 3) «Доступная карта» запускает катку — загружает сцену, имя которой задано в константе
-///    GameSceneName ниже (впиши имя своей сцены катки, как в Build Settings).
+/// 3) Карты строятся АВТОМАТИЧЕСКИ из Build Settings (все включённые сцены, кроме сцены меню) —
+///    вписывать имя сцены руками больше не нужно.
+///    Клик по карточке карты — выделение обводкой, повторный клик по выделенной — старт катки.
+///    Клик по рамке персонажа — выделение персонажа обводкой (правка №2).
 ///
 /// «По сети» и «Настройки» пока показывают плашку «Скоро».
 /// </summary>
@@ -25,7 +28,7 @@ public class MainMenuUI : MonoBehaviour
     private static MainMenuUI Instance;
 
     [Header("ОБНОВЛЕНИЕ 92: главное меню")]
-    [Tooltip("Имя сцены катки (как в Build Settings), которую загружает кнопка «Доступная карта». По умолчанию «Пролог» — если сцена называется иначе, поменяй эту константу (одно слово ниже).")]
+    [Tooltip("УСТАРЕЛО (правка №2): карты теперь строятся автоматически из Build Settings, это поле больше не используется. Оставлено для совместимости.")]
     public string gameSceneName = "Пролог";
 
     // ==================== ПАЛИТРА ИМПЕРИИ ====================
@@ -44,6 +47,16 @@ public class MainMenuUI : MonoBehaviour
     private float levelPollTimer;
     private Image xpFill;             // ОБНОВЛЕНИЕ 92 правка №1: заполнение полосы опыта игрока
     private Text playerXPText;        // ОБНОВЛЕНИЕ 92 правка №1: подпись «опыт / стоимость» на полосе
+
+    // -------- ОБНОВЛЕНИЕ 92 правка №2: выбор карты (Build Settings) и выбор персонажа --------
+    private int selectedMapBuildIndex = -1;                     // build index выбранной карты (-1 = не выбрана)
+    private bool characterSelected;                             // выделен ли персонаж
+    private GameObject charFrameRoot;                           // рамка выбора персонажа (перекрашиваем её полосы)
+    private Text mapHint;                                       // подсказка под заголовком «Выберите карту»
+    private readonly List<int> mapBuildIndexes = new List<int>();       // build index каждой карточки карты
+    private readonly List<string> mapSceneNames = new List<string>();   // имя сцены каждой карточки (для логов)
+    private readonly List<Image> mapBackgrounds = new List<Image>();    // фон карточки (у выделенной — синий)
+    private readonly List<Image[]> mapHighlights = new List<Image[]>(); // 4 полосы-обводки карточки (видны только у выделенной)
 
     private const string LogPrefix = "[МЕНЮ]";
 
@@ -82,7 +95,7 @@ public class MainMenuUI : MonoBehaviour
         EnsureCamera();
         BuildUI();
         StartCoroutine(FadeInRoutine());
-        Debug.Log(LogPrefix + " Главное меню готово. Сцена катки: \"" + gameSceneName + "\"");
+        Debug.Log(LogPrefix + " Главное меню готово. Карты берутся из Build Settings (сцены с menu/меню исключены).");
     }
 
     private void OnDestroy()
@@ -164,7 +177,8 @@ public class MainMenuUI : MonoBehaviour
         // «Выберите персонажа» + рамка-заглушка (герой пока один)
         MakeText(soloMenu.transform, "PickCharLabel", "Выберите персонажа", 34f, ColLight,
             new Vector2(330f, 470f), new Vector2(460f, 44f), TextAnchor.MiddleLeft);
-        MakeFrame(soloMenu.transform, "CharFrame", new Vector2(330f, 180f), new Vector2(380f, 460f), 4f, ColLine);
+        charFrameRoot = MakeFrame(soloMenu.transform, "CharFrame", new Vector2(330f, 180f), new Vector2(380f, 460f), 4f, ColLine);
+        MakeCharFrameClickable(); // клик по рамке — выделение персонажа обводкой (правка №2)
         LoadHeroPortrait(); // портрет Андрона в рамке выбора (правка №1 ОБНОВЛЕНИЕ 92)
         MakeText(soloMenu.transform, "CharName", "Андрон", 32f, ColLight,
             new Vector2(330f, 25f), new Vector2(340f, 44f), TextAnchor.MiddleCenter);
@@ -172,11 +186,9 @@ public class MainMenuUI : MonoBehaviour
         // «Выберите карту» + кнопки карт
         MakeText(soloMenu.transform, "PickMapLabel", "Выберите карту", 34f, ColLight,
             new Vector2(760f, 470f), new Vector2(460f, 44f), TextAnchor.MiddleLeft);
-        MakeSolidButton(soloMenu.transform, "Доступная карта", 32f, ColLight, ColPanel,
-            new Vector2(760f, 230f), new Vector2(360f, 84f), StartGame);
-        var lockedBtn = MakeSolidButton(soloMenu.transform, "Не доступная карта", 32f, WithAlpha(ColLine, 0.5f), ColDisabled,
-            new Vector2(760f, 110f), new Vector2(360f, 84f), null);
-        lockedBtn.interactable = false;
+        mapHint = MakeText(soloMenu.transform, "MapHint", "Клик по карте — выбрать, повторный клик — начать бой", 20f, WithAlpha(ColLine, 0.7f),
+            new Vector2(760f, 396f), new Vector2(460f, 30f), TextAnchor.MiddleLeft);
+        BuildMapList(); // реальные карты из Build Settings (правка №2)
 
         // ---------- ОБЩЕЕ ----------
         // «Билд NNN» — внизу слева (номер из Player Settings → Version)
@@ -212,15 +224,155 @@ public class MainMenuUI : MonoBehaviour
 
     private void StartGame()
     {
-        if (string.IsNullOrEmpty(gameSceneName))
+        if (selectedMapBuildIndex < 0)
         {
-            Debug.Log(LogPrefix + " ОТКАЗ: не указано имя сцены катки (поле gameSceneName в начале MainMenuUI.cs)");
-            ShowToast("Не указана сцена катки — см. лог [МЕНЮ]");
+            Debug.Log(LogPrefix + " ОТКАЗ: карта не выбрана — кликни по карточке карты (выделится), затем ещё раз для старта");
+            ShowToast("Сначала выбери карту");
             return;
         }
-        Debug.Log(LogPrefix + " Старт катки: загружаю сцену \"" + gameSceneName + "\"");
+        string sceneName = GetSceneNameByBuildIndex(selectedMapBuildIndex);
+        Debug.Log(LogPrefix + " Старт катки: загружаю сцену \"" + sceneName + "\" (build index " + selectedMapBuildIndex + ")");
         Time.timeScale = 1f;
-        SceneManager.LoadScene(gameSceneName);
+        SceneManager.LoadScene(selectedMapBuildIndex); // грузим по номеру в Build Settings — имя сцены может быть любым
+    }
+
+    // ==================== КАРТЫ ИЗ BUILD SETTINGS (правка №2) ====================
+    /// <summary>
+    /// Собираем список карт прямо из Build Settings (все включённые сцены, кроме сцены меню).
+    /// Никаких жёстких имён вроде «Пролог» — что добавлено в Build Settings, то и в списке.
+    /// </summary>
+    private void BuildMapList()
+    {
+        mapBuildIndexes.Clear();
+        mapSceneNames.Clear();
+        mapBackgrounds.Clear();
+        mapHighlights.Clear();
+
+        int total = SceneManager.sceneCountInBuildSettings;
+        for (int i = 0; i < total; i++)
+        {
+            string sceneName = GetSceneNameByBuildIndex(i);
+            if (string.IsNullOrEmpty(sceneName)) continue;
+            string low = sceneName.ToLowerInvariant();
+            if (low.Contains("menu") || low.Contains("меню")) continue; // сцена меню — не карта
+            mapBuildIndexes.Add(i);
+            mapSceneNames.Add(sceneName);
+        }
+
+        if (mapBuildIndexes.Count == 0)
+        {
+            Debug.Log(LogPrefix + " ОТКАЗ: в Build Settings нет ни одной сцены катки — добавь её (File → Build Profiles → Scene List → Add Current Scene), и она появится в меню сама");
+            if (mapHint != null) mapHint.text = "Нет карт: добавь сцену катки в Build Settings";
+            return;
+        }
+
+        float y = 230f;
+        int maxCards = Mathf.Min(mapBuildIndexes.Count, 6); // по высоте влезает 6 карточек
+        for (int k = 0; k < maxCards; k++)
+        {
+            MakeMapCard(mapSceneNames[k], mapBuildIndexes[k], new Vector2(760f, y));
+            y -= 100f;
+        }
+        Debug.Log(LogPrefix + " Карты из Build Settings (" + maxCards + " шт.): " + string.Join(", ", mapSceneNames.GetRange(0, maxCards).ToArray()));
+    }
+
+    /// <summary>Карточка карты: тёмный фон + имя сцены + 4 полосы-обводки (видны только у выделенной).</summary>
+    private void MakeMapCard(string sceneName, int buildIndex, Vector2 center)
+    {
+        var root = new GameObject("MapCard_" + sceneName);
+        root.transform.SetParent(soloMenu.transform, false);
+        var rect = root.AddComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(360f, 84f);
+        rect.anchoredPosition = center;
+
+        var bg = root.AddComponent<Image>();
+        bg.color = ColDisabled; // фон карточки (у выделенной станет синим)
+
+        var btn = root.AddComponent<Button>();
+        btn.targetGraphic = bg;
+        int idx = buildIndex; // локальная копия для замыкания
+        btn.onClick.AddListener(() => OnMapClicked(idx));
+
+        MakeText(root.transform, "Text", sceneName, 30f, ColLight,
+            Vector2.zero, new Vector2(-24f, 0f), TextAnchor.MiddleCenter);
+
+        // 4 полосы-обводки «как у скиллов»: прозрачные, пока карта не выделена
+        var strips = new Image[4];
+        strips[0] = MakeBar(root.transform, "HiTop", new Vector2(0f, 42f), new Vector2(360f, 5f), WithAlpha(ColLight, 0f));
+        strips[1] = MakeBar(root.transform, "HiBottom", new Vector2(0f, -42f), new Vector2(360f, 5f), WithAlpha(ColLight, 0f));
+        strips[2] = MakeBar(root.transform, "HiLeft", new Vector2(-180f, 0f), new Vector2(5f, 84f), WithAlpha(ColLight, 0f));
+        strips[3] = MakeBar(root.transform, "HiRight", new Vector2(180f, 0f), new Vector2(5f, 84f), WithAlpha(ColLight, 0f));
+
+        mapBackgrounds.Add(bg);
+        mapHighlights.Add(strips);
+    }
+
+    /// <summary>Клик по карточке карты: первый клик — выделение, повторный по выделенной — старт катки.</summary>
+    private void OnMapClicked(int buildIndex)
+    {
+        if (buildIndex == selectedMapBuildIndex)
+        {
+            StartGame(); // повторный клик по уже выделенной карте — запуск
+            return;
+        }
+        selectedMapBuildIndex = buildIndex;
+        RefreshMapHighlights();
+        string sceneName = GetSceneNameByBuildIndex(buildIndex);
+        if (mapHint != null) mapHint.text = "Карта «" + sceneName + "» выбрана — нажми ещё раз, чтобы начать бой";
+        Debug.Log(LogPrefix + " Выбрана карта: \"" + sceneName + "\" (build index " + buildIndex + "). Повторный клик по ней — старт.");
+    }
+
+    /// <summary>Подсветка: выделенная карточка — синий фон + светлая обводка, остальные — приглушённые.</summary>
+    private void RefreshMapHighlights()
+    {
+        for (int k = 0; k < mapBuildIndexes.Count; k++)
+        {
+            bool selected = mapBuildIndexes[k] == selectedMapBuildIndex;
+            if (mapBackgrounds[k] != null)
+                mapBackgrounds[k].color = selected ? ColAccent : ColDisabled;
+            if (mapHighlights[k] == null) continue;
+            foreach (var strip in mapHighlights[k])
+                if (strip != null) strip.color = selected ? ColLight : WithAlpha(ColLight, 0f);
+        }
+    }
+
+    // ==================== ВЫБОР ПЕРСОНАЖА (правка №2) ====================
+    /// <summary>Прозрачная зона клика поверх рамки персонажа: клик — выделение обводкой.</summary>
+    private void MakeCharFrameClickable()
+    {
+        if (charFrameRoot == null) return;
+        var clickZone = charFrameRoot.AddComponent<Image>();
+        clickZone.color = Color.clear; // визуально невидима, ловит клики по всей рамке
+        var btn = charFrameRoot.AddComponent<Button>();
+        btn.targetGraphic = clickZone;
+        btn.onClick.AddListener(OnCharacterClicked);
+    }
+
+    /// <summary>Выделение персонажа обводкой: полосы рамки перекрашиваются в акцентный синий (как обводка у скиллов).</summary>
+    private void OnCharacterClicked()
+    {
+        characterSelected = !characterSelected;
+        Color frameColor = characterSelected ? ColAccent : ColLine;
+        if (charFrameRoot != null)
+        {
+            foreach (var strip in charFrameRoot.GetComponentsInChildren<Image>())
+            {
+                if (strip.raycastTarget) continue; // прозрачную зону клика не трогаем
+                strip.color = frameColor;
+            }
+        }
+        Debug.Log(LogPrefix + (characterSelected
+            ? " Персонаж выбран: Андрон (рамка выделена)"
+            : " Выбор персонажа снят"));
+    }
+
+    /// <summary>Имя сцены по build index (без пути и расширения).</summary>
+    private static string GetSceneNameByBuildIndex(int buildIndex)
+    {
+        if (buildIndex < 0 || buildIndex >= SceneManager.sceneCountInBuildSettings) return null;
+        string path = SceneManager.GetScenePathByBuildIndex(buildIndex);
+        if (string.IsNullOrEmpty(path)) return null;
+        return System.IO.Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>Портрет героя (правка №1 ОБНОВЛЕНИЕ 92): PNG из Assets/Resources/UI/AndronPortrait.png.</summary>
@@ -365,7 +517,7 @@ public class MainMenuUI : MonoBehaviour
     }
 
     /// <summary>Рамка из 4 тонких полос (тот же приём, что линии в меню атрибутов).</summary>
-    private void MakeFrame(Transform parent, string name, Vector2 center, Vector2 frameSize, float thickness, Color color)
+    private GameObject MakeFrame(Transform parent, string name, Vector2 center, Vector2 frameSize, float thickness, Color color)
     {
         var root = new GameObject(name);
         root.transform.SetParent(parent, false);
@@ -377,6 +529,7 @@ public class MainMenuUI : MonoBehaviour
         MakeBar(root.transform, "Bottom", new Vector2(0f, -frameSize.y * 0.5f), new Vector2(frameSize.x, thickness), color);
         MakeBar(root.transform, "Left", new Vector2(-frameSize.x * 0.5f, 0f), new Vector2(thickness, frameSize.y), color);
         MakeBar(root.transform, "Right", new Vector2(frameSize.x * 0.5f, 0f), new Vector2(thickness, frameSize.y), color);
+        return root;
     }
 
     private Image MakeBar(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
