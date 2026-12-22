@@ -799,7 +799,9 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
   - `gameSceneName` помечен устаревшим (не используется, поле оставлено); MakeFrame теперь возвращает GameObject (корень рамки);
   - хранилище: `selectedMapBuildIndex`, `characterSelected`, `charFrameRoot`, `mapHint`, списки `mapBuildIndexes/mapSceneNames/mapBackgrounds/mapHighlights`; добавлен `using System.Collections.Generic`.
 - Уроки: точный стиль «обводки скиллов» в HeroBottomPanelUI не найден (grep Outline/selected пуст) — использованы 4 полосы-обводки (приём MakeFrame); в Unity 6 список сцен живёт в Build Profiles → Scene List.
-- Raw: `.../Assets/Scripts/UI/MainMenuUI.cs?v=4`. Статус: ждёт теста владельца.
+- Хотфикс CS0117 (коммит `cadcbfb`): `SceneManager.GetScenePathByBuildIndex` НЕ СУЩЕСТВУЕТ (у владельца упала компиляция) — имена сцен в редакторе берём из `UnityEditor.EditorBuildSettings.scenes` (только enabled, счётчик включённых = build index); в собранной игре — `UnityEngine.SceneManagement.SceneUtility.GetScenePathByBuildIndex` через reflection, иначе заглушка «Карта N». Метод переименован в `GetBuildSceneName(int ordinal)`. УРОК: API существование проверять — компиляции в сандбоксе нет.
+- Владелец добавил сцену меню `Scenes/menu/MainMenu` в Build Settings (билд не собирал) — исключится из карт по имени (содержит "menu").
+- Raw: `.../Assets/Scripts/UI/MainMenuUI.cs?v=5`. Статус: ждёт теста владельца.
 
 ## Дальше по плану
 
