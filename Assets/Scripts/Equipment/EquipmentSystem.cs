@@ -183,12 +183,12 @@ public class EquipmentSystem : MonoBehaviour
 
         // атрибуты: чистим след прошлых апплайтов через базу = текущее - дельта. Проще:
         // держим исходные значения, захваченные при Awake, и выставляем базу + дельта каждый раз.
-        heroStats.strength = captured.strength + dStrength + skillsStrength + extraStrength;
-        heroStats.vitality = captured.vitality + dVitality + skillsVitality + extraVitality;
-        heroStats.endurance = captured.endurance + dEndurance + skillsEndurance + extraEndurance;
-        heroStats.agility = captured.agility + dAgility + skillsAgility + extraAgility;
-        heroStats.wisdom = captured.wisdom + dWisdom + skillsWisdom + extraWisdom;
-        heroStats.willpower = captured.willpower + dWillpower + skillsWillpower + extraWillpower;
+        heroStats.strength = captured.strength + dStrength + skillsStrength + extraStrength + metaStrength;
+        heroStats.vitality = captured.vitality + dVitality + skillsVitality + extraVitality + metaVitality;
+        heroStats.endurance = captured.endurance + dEndurance + skillsEndurance + extraEndurance + metaEndurance;
+        heroStats.agility = captured.agility + dAgility + skillsAgility + extraAgility + metaAgility;
+        heroStats.wisdom = captured.wisdom + dWisdom + skillsWisdom + extraWisdom + metaWisdom;
+        heroStats.willpower = captured.willpower + dWillpower + skillsWillpower + extraWillpower + metaWillpower;
 
         heroStats.CalculateStats();
         heroStats.maxHP += dBonusHP;
@@ -225,6 +225,10 @@ public class EquipmentSystem : MonoBehaviour
     // Дельта случайных атрибутов за уровни (HeroLevelAttributeRoller) — отдельный канал,
     // чтобы не пересекаться с бонусами навыков (SetSkillBonuses) и униками.
     private float extraStrength, extraVitality, extraEndurance, extraAgility, extraWisdom, extraWillpower;
+
+    // ОБНОВЛЕНИЕ 90: дельта мета-атрибутов (MetaProgression) — ОТДЕЛЬНЫЙ канал, чтобы не
+    // пересекаться со снаряжением, навыками и роллами (SetExtraBonuses монополен для роллов).
+    private float metaStrength, metaVitality, metaEndurance, metaAgility, metaWisdom, metaWillpower;
 
     void Start()
     {
@@ -266,6 +270,16 @@ public class EquipmentSystem : MonoBehaviour
     {
         extraStrength = strength; extraVitality = vitality; extraEndurance = endurance;
         extraAgility = agility; extraWisdom = wisdom; extraWillpower = willpower;
+        AddDelta();
+    }
+
+    /// <summary>Мета-атрибуты персонажа (вызывает MetaProgression, Обновление 90).
+    /// Отдельный канал: суммируется со снаряжением, навыками, роллами и уникальными
+    /// предметами и НЕ затирается их пересчётами.</summary>
+    public void SetMetaBonuses(float strength, float vitality, float endurance, float agility, float wisdom, float willpower)
+    {
+        metaStrength = strength; metaVitality = vitality; metaEndurance = endurance;
+        metaAgility = agility; metaWisdom = wisdom; metaWillpower = willpower;
         AddDelta();
     }
 

@@ -11,7 +11,8 @@ using UnityEngine.UI;
 ///   - заголовок «ВЫ ПРОДЕРЖАЛИСЬ ДОСТАТОЧНО»;
 ///   - два прогресс-бара «Прогрессия персонажа» и «Прогрессия игрока».
 /// Пока бары декоративные (0%) — реальное начисление мета-прокачки
-/// и меню выбора атрибута будут в следующем обновлении (Об.90).
+/// выполняет MetaProgression (Об.90) через SetProgressionBars(); текст значения на баре
+/// («N / M») — дополнение сверх макета, для наглядности теста.
 /// Экран строится кодом, создаётся сам (вешать в сцену ничего не нужно).
 /// </summary>
 public class EndOfRunScreen : MonoBehaviour
@@ -48,6 +49,8 @@ public class EndOfRunScreen : MonoBehaviour
     private bool shown;
     private Image characterFill; // ОБНОВЛЕНИЕ 90: сюда подключим реальную прогрессию персонажа
     private Image playerFill;    // ОБНОВЛЕНИЕ 90: сюда подключим реальную прогрессию игрока
+    private Text characterValue; // ОБНОВЛЕНИЕ 90: текст значения на баре персонажа («N / M»)
+    private Text playerValue;    // ОБНОВЛЕНИЕ 90: текст значения на баре игрока («N / M»)
 
     public static EndOfRunScreen Instance { get; private set; }
 
@@ -167,16 +170,16 @@ public class EndOfRunScreen : MonoBehaviour
 
         // Бары прогрессии: персонаж → игрок, по центру полосы (без наезда на заголовок и друг на друга)
         characterFill = CreateProgressBar(bandGO.transform, "Bar_Character", font,
-            "Прогрессия персонажа", new Vector2(0f, 12f));
+            "Прогрессия персонажа", new Vector2(0f, 12f), out characterValue);
         playerFill = CreateProgressBar(bandGO.transform, "Bar_Player", font,
-            "Прогрессия игрока", new Vector2(0f, -68f));
+            "Прогрессия игрока", new Vector2(0f, -68f), out playerValue);
 
         built = true;
     }
 
-    /// <summary>Создаёт подпись + трек + заполнение. Возвращает Image заполнения (для Об.90).</summary>
+    /// <summary>Создаёт подпись + трек + заполнение + текст значения. Возвращает Image заполнения и Text значения (для Об.90).</summary>
     private Image CreateProgressBar(Transform parent, string name, Font font,
-        string label, Vector2 offsetFromBandCenter)
+        string label, Vector2 offsetFromBandCenter, out Text valueText)
     {
         // Контейнер, центрированный по полосе
         var containerGO = new GameObject(name);
@@ -232,6 +235,41 @@ public class EndOfRunScreen : MonoBehaviour
         fillRect.anchoredPosition = Vector2.zero;
         fillRect.sizeDelta = new Vector2(0f, 0f);
 
+        // ОБНОВЛЕНИЕ 90: текст значения на баре («N / M») — мелкий тёмный, по центру трека.
+        // Дополнение сверх макета endKatka.png (для наглядности теста) — можно убрать безболезненно.
+        var valueGO = new GameObject(name + "_Value");
+        valueGO.transform.SetParent(trackGO.transform, false);
+        valueText = valueGO.AddComponent<Text>();
+        valueText.font = font;
+        valueText.fontSize = 18;
+        valueText.fontStyle = FontStyle.Bold;
+        valueText.alignment = TextAnchor.MiddleCenter;
+        valueText.color = new Color32(0x2A, 0x2E, 0x3D, 0xFF); // #2A2E3D
+        valueText.raycastTarget = false;
+        valueText.text = "";
+        var valueRect = valueText.rectTransform;
+        valueRect.anchorMin = new Vector2(0f, 0f);
+        valueRect.anchorMax = new Vector2(1f, 1f);
+        valueRect.offsetMin = Vector2.zero;
+        valueRect.offsetMax = Vector2.zero;
+
         return fill;
+    }
+
+    /// <summary>
+    /// ОБНОВЛЕНИЕ 90: заполнить бары реальной метой-прогрессией (вызывает MetaProgression при победе).
+    /// Доли 0..1; value-строки вида «N / M» (опыт / стоимость следующего мет-уровня).
+    /// </summary>
+    public void SetProgressionBars(float characterFraction, string characterValue,
+        float playerFraction, string playerValue)
+    {
+        EnsureCanvas();
+        if (characterFill != null)
+            characterFill.rectTransform.sizeDelta = new Vector2(barWidth * Mathf.Clamp01(characterFraction), 0f);
+        if (playerFill != null)
+            playerFill.rectTransform.sizeDelta = new Vector2(barWidth * Mathf.Clamp01(playerFraction), 0f);
+        if (this.characterValue != null) this.characterValue.text = characterValue ?? "";
+        if (this.playerValue != null) this.playerValue.text = playerValue ?? "";
+        Debug.Log($"[ЭКРАН-КОНЦА] Бары прогрессии обновлены: персонаж {characterFraction:P0}, игрок {playerFraction:P0}");
     }
 }
