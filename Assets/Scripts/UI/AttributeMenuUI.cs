@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using System.Collections;
 
 /// <summary>
 /// ОБНОВЛЕНИЕ 90: меню выбора атрибута по макету progachka.png.
@@ -9,16 +10,21 @@ using UnityEngine.UI;
 /// Выбор ВРУЧНОЙ, НЕ рандом. Фона-кнопок закрытия нет (как на макете): когда очки кончились,
 /// меню закрывается само и снова виден end-экран.
 /// Строится кодом, самобутстрап — вешать в сцену ничего не нужно.
+/// ПРАВКА ВЛАДЕЛЬЦА №3: стиль ТЁМНЫЙ, как у EndOfRunScreen (фон #2A2E3D, линии #D2D7DF,
+/// светлые кнопки «+» — инверсия); меню появляется ПЛАВНО (fade-in ~0.5 с по реальному
+/// времени — после победы timeScale=0) на месте end-экрана.
 /// </summary>
 public class AttributeMenuUI : MonoBehaviour
 {
     public static AttributeMenuUI Instance { get; private set; }
 
     [Header("Палитра империи")]
-    public Color backgroundColor = new Color32(0xEF, 0xEF, 0xE9, 0xFF); // #EFEFE9
-    public Color textColor = new Color32(0x2A, 0x2E, 0x3D, 0xFF);       // #2A2E3D
-    public Color buttonColor = new Color32(0x2A, 0x2E, 0x3D, 0xFF);     // #2A2E3D
-    public Color buttonText = new Color32(0xEF, 0xEF, 0xE9, 0xFF);      // #EFEFE9
+    public Color backgroundColor = new Color32(0x2A, 0x2E, 0x3D, 0xF2); // #2A2E3D ~95% — тёмный фон, как у end-экрана
+    public Color textColor = new Color32(0xEF, 0xEF, 0xE9, 0xFF);       // #EFEFE9 — светлый текст
+    public Color buttonColor = new Color32(0xEF, 0xEF, 0xE9, 0xFF);     // #EFEFE9 — светлая кнопка (инверсия)
+    public Color buttonText = new Color32(0x2A, 0x2E, 0x3D, 0xFF);      // #2A2E3D — тёмный «+» на светлой кнопке
+    public Color lineColor = new Color32(0xD2, 0xD7, 0xDF, 0xFF);       // #D2D7DF — линии, как на end-экране
+    public float lineThickness = 5f;                                    // толщина линий (как на end-экране)
 
     [Header("Размеры (референс 1920×1080)")]
     public float buttonSize = 80f;
@@ -28,6 +34,8 @@ public class AttributeMenuUI : MonoBehaviour
     public float columnOffsetX = 300f; // смещение колонок от центра
 
     private Canvas rootCanvas;
+    private CanvasGroup canvasGroup; // ПРАВКА №3: плавное появление меню (fade-in)
+    private Coroutine fadeRoutine;
     private bool built;
     private Text titleText;
     private readonly Text[] valueTexts = new Text[6];
@@ -73,13 +81,42 @@ public class AttributeMenuUI : MonoBehaviour
         EnsureCanvas();
         Refresh();
         rootCanvas.gameObject.SetActive(true);
-        Debug.Log($"{LogPrefix} Меню атрибутов открыто: очков на распределение — {points}");
+
+        // ПРАВКА №3: меню появляется ПЛАВНО (fade-in ~0.5 с по реальному времени, timeScale=0)
+        if (fadeRoutine != null) StopCoroutine(fadeRoutine);
+        if (canvasGroup != null)
+        {
+            canvasGroup.alpha = 0f;
+            canvasGroup.blocksRaycasts = false; // клики примем после конца fade
+            fadeRoutine = StartCoroutine(FadeInRoutine());
+        }
+        Debug.Log($"{LogPrefix} Меню атрибутов открыто (плавное появление): очков на распределение — {points}");
     }
 
     /// <summary>Скрыть меню (end-экран под ним снова виден).</summary>
     public void Hide()
     {
+        if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
         if (rootCanvas != null) rootCanvas.gameObject.SetActive(false);
+    }
+
+    /// <summary>ПРАВКА №3: плавное появление меню (alpha 0 → 1 за ~0.5 с по РЕАЛЬНОМУ времени).</summary>
+    private IEnumerator FadeInRoutine()
+    {
+        const float duration = 0.5f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime; // после победы timeScale=0 — идём по реальному времени
+            if (canvasGroup != null) canvasGroup.alpha = Mathf.Clamp01(t / duration);
+            yield return null;
+        }
+        if (canvasGroup != null)
+        {
+            canvasGroup.alpha = 1f;
+            canvasGroup.blocksRaycasts = true; // меню готово принимать клики
+        }
+        fadeRoutine = null;
     }
 
     private void EnsureCanvas()
@@ -100,9 +137,14 @@ public class AttributeMenuUI : MonoBehaviour
 
         canvasGO.AddComponent<GraphicRaycaster>();
 
+        // ПРАВКА №3: CanvasGroup для плавного появления (alpha 0 → 1) — по реальному времени
+        canvasGroup = canvasGO.AddComponent<CanvasGroup>();
+        canvasGroup.alpha = 0f;
+        canvasGroup.blocksRaycasts = false;
+
         Font font = Resources.GetBuiltinResource(typeof(Font), "LegacyRuntime.ttf") as Font;
 
-        // Светлый фон на весь экран (как на макете) — заодно блокирует клики в игру под меню
+        // Тёмный фон на весь экран (стиль end-экрана, правка №3) — заодно блокирует клики в игру под меню
         var bgGO = new GameObject("Background");
         bgGO.transform.SetParent(canvasGO.transform, false);
         var bg = bgGO.AddComponent<Image>();
@@ -131,10 +173,35 @@ public class AttributeMenuUI : MonoBehaviour
         titleRect.anchoredPosition = new Vector2(0f, -70f);
         titleRect.sizeDelta = new Vector2(1500f, 120f);
 
+        // ПРАВКА №3: две горизонтальные линии во всю ширину — как на end-экране
+        var lineTopGO = new GameObject("Line_Top");
+        lineTopGO.transform.SetParent(canvasGO.transform, false);
+        var lineTop = lineTopGO.AddComponent<Image>();
+        lineTop.color = lineColor;
+        lineTop.raycastTarget = false;
+        var lineTopRect = lineTop.rectTransform;
+        lineTopRect.anchorMin = new Vector2(0f, 1f);
+        lineTopRect.anchorMax = new Vector2(1f, 1f);
+        lineTopRect.pivot = new Vector2(0.5f, 1f);
+        lineTopRect.anchoredPosition = new Vector2(0f, -240f);
+        lineTopRect.sizeDelta = new Vector2(0f, lineThickness);
+
+        var lineBottomGO = new GameObject("Line_Bottom");
+        lineBottomGO.transform.SetParent(canvasGO.transform, false);
+        var lineBottom = lineBottomGO.AddComponent<Image>();
+        lineBottom.color = lineColor;
+        lineBottom.raycastTarget = false;
+        var lineBottomRect = lineBottom.rectTransform;
+        lineBottomRect.anchorMin = new Vector2(0f, 0f);
+        lineBottomRect.anchorMax = new Vector2(1f, 0f);
+        lineBottomRect.pivot = new Vector2(0.5f, 0f);
+        lineBottomRect.anchoredPosition = new Vector2(0f, 120f);
+        lineBottomRect.sizeDelta = new Vector2(0f, lineThickness);
+
         // Сетка 2×3: левая колонка (Сила, Живучесть, Выносливость), правая (Ловкость, Мудрость, Сила воли)
         for (int row = 0; row < 3; row++)
         {
-            float y = -260f - row * (rowHeight + rowSpacing);
+            float y = -320f - row * (rowHeight + rowSpacing); // ПРАВКА №3: ниже — освобождаем место линии (-240)
             BuildRow(canvasGO.transform, font, LeftColumn[row], new Vector2(-columnOffsetX, y));
             BuildRow(canvasGO.transform, font, RightColumn[row], new Vector2(columnOffsetX, y));
         }
@@ -153,7 +220,7 @@ public class AttributeMenuUI : MonoBehaviour
         rowRect.anchoredPosition = position;
         rowRect.sizeDelta = new Vector2(rowWidth, rowHeight);
 
-        // Имя атрибута + число (тёмный текст на светлом фоне)
+        // Имя атрибута + число (светлый текст на тёмном фоне — правка №3)
         var nameGO = new GameObject("Name");
         nameGO.transform.SetParent(rowGO.transform, false);
         var nameText = nameGO.AddComponent<Text>();
@@ -187,7 +254,7 @@ public class AttributeMenuUI : MonoBehaviour
         valueRect.sizeDelta = new Vector2(120f, rowHeight);
         valueTexts[attrIndex] = value;
 
-        // Чёрная кнопка «+» (Image #2A2E3D + текст «+»)
+        // Светлая кнопка «+» (Image #EFEFE9 + тёмный текст «+» — инверсия, правка №3)
         var btnGO = new GameObject("PlusButton");
         btnGO.transform.SetParent(rowGO.transform, false);
         var btnImage = btnGO.AddComponent<Image>();

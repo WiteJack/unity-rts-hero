@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using System.Collections;
 
 /// <summary>
 /// ОБНОВЛЕНИЕ 89 (+ правка по макету endKatka.png): end-экран.
@@ -44,6 +45,10 @@ public class EndOfRunScreen : MonoBehaviour
     public float barWidth = 520f;
     public float barHeight = 30f;
 
+    [Header("ОБНОВЛЕНИЕ 90 (правка владельца №3): анимация баров")]
+    [Tooltip("Длительность ПОЛНОГО закрашивания полоски (один мет-уровень), секунд; частичный сегмент — пропорционально расстоянию")]
+    public float barSegmentDuration = 0.4f;
+
     private Canvas rootCanvas;
     private bool built;
     private bool shown;
@@ -55,6 +60,11 @@ public class EndOfRunScreen : MonoBehaviour
     private Text playerLabel;    // ОБНОВЛЕНИЕ 90 (правка владельца): подпись бара игрока («... ур M»)
 
     public static EndOfRunScreen Instance { get; private set; }
+
+    // ПРАВКА ВЛАДЕЛЬЦА №3 (Об.90): false, пока идёт анимация заполнения баров прогрессии.
+    // MetaProgression ждёт этого флага (+ паузу), прежде чем открыть меню атрибутов.
+    public static bool ProgressionAnimationDone = true;
+    private int runningAnims; // сколько корутин анимации ещё работает
 
     private void Awake()
     {
@@ -276,5 +286,98 @@ public class EndOfRunScreen : MonoBehaviour
         if (characterLabel != null && !string.IsNullOrEmpty(characterLabelText)) characterLabel.text = characterLabelText;
         if (playerLabel != null && !string.IsNullOrEmpty(playerLabelText)) playerLabel.text = playerLabelText;
         Debug.Log($"[ЭКРАН-КОНЦА] Бары прогрессии обновлены: персонаж {characterFraction:P0}, игрок {playerFraction:P0}");
+    }
+
+    /// <summary>
+    /// ОБНОВЛЕНИЕ 90 (правка владельца №3): АНИМАЦИЯ заполнения баров прогрессии.
+    /// Полоска закрашивается плавно; если за катку куплено несколько мет-уровней —
+    /// закрашивается НЕСКОЛЬКО РАЗ (до 100%, сброс на 0, снова) — один цикл на каждый
+    /// купленный уровень, в конце — финальный остаток. Уровень в подписи («... ур N»)
+    /// тикает ДИНАМИЧЕСКИ после каждого полного закрашивания. Работает при timeScale=0
+    /// (движение по Time.unscaledDeltaTime). labelOf(уровень) собирает текст подписи,
+    /// например ур => $"Прогрессия персонажа ур {ур}". Мгновенный вариант — SetProgressionBars.
+    /// </summary>
+    public void AnimateProgression(
+        float characterStartFraction, int characterLevelsBought, float characterEndFraction,
+        int characterStartLevel, System.Func<int, string> characterLabelOf, string characterValueText,
+        float playerStartFraction, int playerLevelsBought, float playerEndFraction,
+        int playerStartLevel, System.Func<int, string> playerLabelOf, string playerValueText)
+    {
+        EnsureCanvas();
+        // Подписи стартуют с НАЧАЛЬНЫХ уровней — дальше их тикают корутины
+        if (characterLabel != null && characterLabelOf != null)
+            characterLabel.text = characterLabelOf(characterStartLevel);
+        if (playerLabel != null && playerLabelOf != null)
+            playerLabel.text = playerLabelOf(playerStartLevel);
+        if (characterValue != null) characterValue.text = characterValueText ?? "";
+        if (playerValue != null) playerValue.text = playerValueText ?? "";
+        Debug.Log($"[ЭКРАН-КОНЦА] Анимация прогрессии: персонаж +{characterLevelsBought} мет-ур ({characterStartFraction:P0} → {characterEndFraction:P0}), игрок +{playerLevelsBought} мет-ур ({playerStartFraction:P0} → {playerEndFraction:P0})");
+
+        ProgressionAnimationDone = false;
+        runningAnims = 2;
+        StartCoroutine(AnimateBarRoutine(characterFill, characterLabel, characterStartFraction,
+            characterLevelsBought, characterEndFraction, characterStartLevel, characterLabelOf));
+        StartCoroutine(AnimateBarRoutine(playerFill, playerLabel, playerStartFraction,
+            playerLevelsBought, playerEndFraction, playerStartLevel, playerLabelOf));
+    }
+
+    /// <summary>Один бар: сегменты полных уровней (каждый с 0 до 100%) + финальный остаток.</summary>
+    private IEnumerator AnimateBarRoutine(Image fill, Text label, float startFraction, int levelsBought,
+        float endFraction, int startLevel, System.Func<int, string> labelOf)
+    {
+        try
+        {
+            if (fill != null)
+            {
+                if (levelsBought > 0)
+                {
+                    // Первый сегмент: от стартовой доли до 100% — это первый купленный уровень
+                    yield return AnimateSegment(fill, startFraction, 1f);
+                    if (label != null && labelOf != null) label.text = labelOf(startLevel + 1);
+                    // Остальные купленные уровни: сброс на 0 и снова до 100% (по циклу на уровень)
+                    for (int i = 2; i <= levelsBought; i++)
+                    {
+                        SetFillFraction(fill, 0f);
+                        yield return AnimateSegment(fill, 0f, 1f);
+                        if (label != null && labelOf != null) label.text = labelOf(startLevel + i);
+                    }
+                    // Финальный остаток опыта после последнего полного закрашивания
+                    SetFillFraction(fill, 0f);
+                    yield return AnimateSegment(fill, 0f, endFraction);
+                }
+                else
+                {
+                    // Уровней не куплено — просто плавно дотягиваем от стартовой доли к конечной
+                    yield return AnimateSegment(fill, startFraction, endFraction);
+                }
+            }
+        }
+        finally
+        {
+            runningAnims--;
+            if (runningAnims <= 0) ProgressionAnimationDone = true;
+        }
+    }
+
+    /// <summary>Плавно закрасить сегмент от from к to (доли 0..1); длительность пропорциональна расстоянию.</summary>
+    private IEnumerator AnimateSegment(Image fill, float from, float to)
+    {
+        float duration = Mathf.Max(0.05f, barSegmentDuration * Mathf.Abs(to - from));
+        float t = 0f;
+        SetFillFraction(fill, from);
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime; // после победы timeScale=0 — идём по РЕАЛЬНОМУ времени
+            SetFillFraction(fill, Mathf.Lerp(from, to, Mathf.Clamp01(t / duration)));
+            yield return null;
+        }
+        SetFillFraction(fill, to);
+    }
+
+    /// <summary>Установить заполнение бара долей 0..1.</summary>
+    private void SetFillFraction(Image fill, float fraction)
+    {
+        if (fill != null)
+            fill.rectTransform.sizeDelta = new Vector2(barWidth * Mathf.Clamp01(fraction), 0f);
     }
 }

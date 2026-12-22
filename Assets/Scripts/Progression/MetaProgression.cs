@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 
@@ -41,6 +42,9 @@ public class MetaProgression : MonoBehaviour
 
     [Tooltip("Период опроса героя, секунд (события level-up в HeroExperience нет — поллинг)")]
     public float heroPollInterval = 0.5f;
+
+    [Tooltip("ПРАВКА №3: задержка перед открытием меню атрибутов после анимации прогрессии, секунд")]
+    public float menuDelaySeconds = 2f;
 
     // ==================== ДАННЫЕ СОХРАНЕНИЯ ====================
 
@@ -191,6 +195,11 @@ public class MetaProgression : MonoBehaviour
 
         var cm = GetOrCreateCharacter(heroId);
         int oldCharLevel = cm.level;
+        // ПРАВКА №3: снимок стартовых долей/уровней ДО мутации — с них начнётся анимация баров
+        float charStartFrac = FractionFor(cm.xp, cm.level, int.MaxValue);
+        float playerStartFrac = FractionFor(data.playerXP, data.playerLevel, playerLevelCap);
+        int charStartLevel = cm.level;
+        int playerStartLevel = data.playerLevel;
         cm.xp += charPoints;
         int boughtCharLevels = BuyCharacterLevels(cm);
 
@@ -202,6 +211,10 @@ public class MetaProgression : MonoBehaviour
         data.playerXP += playerPoints;
         int boughtPlayerLevels = BuyPlayerLevels();
 
+        // ПРАВКА №3: конечные доли после покупки уровней — до них доедет анимация баров
+        float charEndFrac = FractionFor(cm.xp, cm.level, int.MaxValue);
+        float playerEndFrac = FractionFor(data.playerXP, data.playerLevel, playerLevelCap);
+
         Save();
 
         if (verboseLog)
@@ -212,19 +225,43 @@ public class MetaProgression : MonoBehaviour
             Debug.Log($"{LogPrefix} Сохранено: {savePath}");
         }
 
-        // Живые бары end-экрана (доля = опыт / стоимость следующего мет-уровня)
-        // Правка владельца: в подписи баров добавлен мет-уровень («Прогрессия персонажа ур N»)
-        float charFrac = FractionFor(cm.xp, cm.level, int.MaxValue);
-        float playerFrac = FractionFor(data.playerXP, data.playerLevel, playerLevelCap);
+        // ПРАВКА ВЛАДЕЛЬЦА №3 (Об.90): живые бары end-экрана теперь С АНИМАЦИЕЙ:
+        // полоска закрашивается плавно, при нескольких купленных мет-уровнях — НЕСКОЛЬКО РАЗ
+        // (цикл на каждый уровень), а уровень в подписи тикает ДИНАМИЧЕСКИ после каждого
+        // полного закрашивания. Мгновенная установка осталась в SetProgressionBars (запасной путь).
         if (EndOfRunScreen.Instance != null)
         {
-            EndOfRunScreen.Instance.SetProgressionBars(
-                charFrac, $"Прогрессия персонажа ур {cm.level}", $"{cm.xp} / {NextLevelCost(cm.level)}",
-                playerFrac, $"Прогрессия игрока ур {data.playerLevel}", $"{data.playerXP} / {NextLevelCost(data.playerLevel)}");
+            EndOfRunScreen.ProgressionAnimationDone = false;
+            EndOfRunScreen.Instance.AnimateProgression(
+                charStartFrac, boughtCharLevels, charEndFrac,
+                charStartLevel, lvl => $"Прогрессия персонажа ур {lvl}", $"{cm.xp} / {NextLevelCost(cm.level)}",
+                playerStartFrac, boughtPlayerLevels, playerEndFrac,
+                playerStartLevel, lvl => $"Прогрессия игрока ур {lvl}", $"{data.playerXP} / {NextLevelCost(data.playerLevel)}");
+        }
+        else
+        {
+            Debug.LogWarning($"{LogPrefix} Отказ анимации баров: EndOfRunScreen не найден (причина: экран конца ещё не создан) — бары пропущены");
         }
 
+        // Меню атрибутов открываем через корутину: ждём конца анимации баров + паузу menuDelaySeconds
+        StartCoroutine(OpenMenuAfterProgression(cm.unspentAttributePoints));
+    }
+
+    /// <summary>
+    /// ПРАВКА ВЛАДЕЛЬЦА №3: подождать конца анимации прогрессии, затем пауза menuDelaySeconds
+    /// (по умолчанию 2 с) — и только потом показать меню выбора атрибута (плавное появление).
+    /// Всё по РЕАЛЬНОМУ времени: после победы timeScale=0.
+    /// </summary>
+    private IEnumerator OpenMenuAfterProgression(int unspentPoints)
+    {
+        float startUnscaled = Time.unscaledTime;
+        yield return new WaitUntil(() => EndOfRunScreen.ProgressionAnimationDone || EndOfRunScreen.Instance == null);
+        float elapsed = Time.unscaledTime - startUnscaled;
+        if (elapsed < menuDelaySeconds)
+            yield return new WaitForSecondsRealtime(menuDelaySeconds - elapsed);
+
         // Меню выбора атрибута — только если есть что распределять (ручной выбор, НЕ рандом)
-        if (cm.unspentAttributePoints > 0 && AttributeMenuUI.Instance != null)
+        if (unspentPoints > 0 && AttributeMenuUI.Instance != null)
         {
             AttributeMenuUI.Instance.ShowMenuForCurrentHero();
         }
