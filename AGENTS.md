@@ -788,6 +788,18 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 Ручные шаги владельца: создать пустую сцену с именем содержащим "menu" (напр. MainMenu), добавить в Build Settings; вписать имя сцены катки в `gameSceneName` (MainMenuUI.cs, одна строка).
 
 Статус: ждёт теста владельца. Следующие шаги меню: жетоны героев (1 мет-уровень игрока = 1 жетон = 1 герой) в рамке выбора персонажа; «По сети» (Steam) и «Локальная сеть» (Radmin VPN, Mirror/Netcode + LAN-транспорт, «Найденные лобби» по net.png) — только по явной команде.
+## Обновление 92, правка №2 (выполнена, ждёт теста владельца): карты из Build Settings + выделение персонажа
+- Запрос: «Сделай выделение какое нибудь, что выбран персонаж когда кликаю, о, как у скиллов обводка. Второе а почему карт нету или не запускает?» + скрин Build Profiles (владелец): в Build Settings только `Scenes/30minCampaigning/prolog/prolog` (index 0), SampleScene удалена.
+- Причина «не запускает»: StartGame делал `LoadScene("Пролог")` по имени — у владельца сцена называется `prolog`, в Build Settings «Пролога» нет → ничего не происходило.
+- Решение (MainMenuUI.cs, коммит `7e2a5be`):
+  - `BuildMapList()`: карты = все включённые сцены из `SceneManager.sceneCountInBuildSettings` / `GetScenePathByBuildIndex(i)` → `Path.GetFileNameWithoutExtension`, исключение имён с "menu"/"меню"; карточки 360×84, шаг 100, до 6 шт., bg ColDisabled, текст = имя сцены;
+  - выбор: клик по карточке — выделение (bg → ColAccent #1A3B8B + 4 светлые полосы-обводки ColLight), повторный клик по выделенной — старт `SceneManager.LoadScene(int)` (Time.timeScale=1); `mapHint` — подсказка «Клик по карте — выбрать, повторный клик — начать бой», после выбора — «нажми ещё раз»;
+  - 0 игровых сцен → лог отказа + «Нет карт: добавь сцену катки в Build Settings»;
+  - персонаж: рамка CharFrame кликабельна (прозрачный Image + Button на корне рамки), клик — toggle: 4 полосы рамки ColLine ↔ ColAccent, лог «Персонаж выбран: Андрон» / «Выбор персонажа снят»;
+  - `gameSceneName` помечен устаревшим (не используется, поле оставлено); MakeFrame теперь возвращает GameObject (корень рамки);
+  - хранилище: `selectedMapBuildIndex`, `characterSelected`, `charFrameRoot`, `mapHint`, списки `mapBuildIndexes/mapSceneNames/mapBackgrounds/mapHighlights`; добавлен `using System.Collections.Generic`.
+- Уроки: точный стиль «обводки скиллов» в HeroBottomPanelUI не найден (grep Outline/selected пуст) — использованы 4 полосы-обводки (приём MakeFrame); в Unity 6 список сцен живёт в Build Profiles → Scene List.
+- Raw: `.../Assets/Scripts/UI/MainMenuUI.cs?v=4`. Статус: ждёт теста владельца.
 
 ## Дальше по плану
 
