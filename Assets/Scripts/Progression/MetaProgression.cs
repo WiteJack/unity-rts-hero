@@ -283,6 +283,13 @@ public class MetaProgression : MonoBehaviour
     /// <summary>Текущий ID героя (для заголовка меню и логов).</summary>
     public string GetCurrentHeroId() { return heroId; }
 
+    /// <summary>Мета-атрибуты текущего героя в порядке AttrNames (для меню атрибутов). null — героя нет.</summary>
+    public int[] GetCurrentHeroMetaAttributes()
+    {
+        if (string.IsNullOrEmpty(heroId)) return null;
+        return GetMetaAttributes(GetOrCreateCharacter(heroId));
+    }
+
     /// <summary>
     /// Потратить очко атрибута (индекс 0..5 = Сила, Живучесть, Выносливость, Ловкость, Мудрость, Сила воли).
     /// Тратит, сохраняет в JSON и сразу перекидывает на героя (актуализирует канал SetMetaBonuses).

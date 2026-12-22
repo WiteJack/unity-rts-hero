@@ -247,14 +247,35 @@ public class AttributeMenuUI : MonoBehaviour
         if (titleText != null)
             titleText.text = $"Выберите повышение атрибута, количество очков ({points})";
 
-        // Живые значения атрибутов героя (HeroStats не правим — только читаем)
+        // ПРАВКА ВЛАДЕЛЬЦА (Об.90): показываем ИЗНАЧАЛЬНЫЕ характеристики (база префаба)
+        // + мета-очки — то, с чем герой СТАРТУЕТ катку. НЕ итоговые значения (там снаряжение,
+        // навыки и случайные роллы — из-за них меню показывало 42/72 вместо стартовых).
         var heroStats = UnityEngine.Object.FindFirstObjectByType<HeroStats>();
         if (heroStats == null)
         {
             Debug.LogWarning($"{LogPrefix} Отказ: HeroStats не найден — значения атрибутов показать нечем");
             return;
         }
-        float[] values = { heroStats.strength, heroStats.vitality, heroStats.endurance, heroStats.agility, heroStats.wisdom, heroStats.willpower };
+
+        int[] meta = MetaProgression.Instance != null ? MetaProgression.Instance.GetCurrentHeroMetaAttributes() : null;
+        var equip = heroStats.GetComponent<EquipmentSystem>();
+        float[] values;
+        if (equip != null)
+        {
+            float bs, bv, be, ba, bw, bwl;
+            equip.GetBaseAttributes(out bs, out bv, out be, out ba, out bw, out bwl);
+            float[] baseAttrs = { bs, bv, be, ba, bw, bwl };
+            values = new float[6];
+            for (int i = 0; i < 6; i++)
+                values[i] = baseAttrs[i] + (meta != null ? meta[i] : 0);
+        }
+        else
+        {
+            // Запасной путь: EquipmentSystem нет — базы не узнать, показываем текущие итоговые
+            Debug.LogWarning($"{LogPrefix} EquipmentSystem не найден — показываю текущие итоговые значения (базу взять неоткуда)");
+            values = new float[] { heroStats.strength, heroStats.vitality, heroStats.endurance, heroStats.agility, heroStats.wisdom, heroStats.willpower };
+        }
+
         for (int i = 0; i < 6; i++)
             if (valueTexts[i] != null)
                 valueTexts[i].text = Mathf.RoundToInt(values[i]).ToString();

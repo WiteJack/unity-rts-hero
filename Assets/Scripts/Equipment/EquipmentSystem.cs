@@ -283,6 +283,17 @@ public class EquipmentSystem : MonoBehaviour
         AddDelta();
     }
 
+    /// <summary>ОБНОВЛЕНИЕ 90 (правка владельца): ИЗНАЧАЛЬНЫЕ (базовые) атрибуты героя —
+    /// захваченные в Awake ДО всех каналов (снаряжение/навыки/роллы/мета).
+    /// Меню атрибутов показывает база + мета-очки — то, с чем герой СТАРТУЕТ катку.</summary>
+    public void GetBaseAttributes(out float strength, out float vitality, out float endurance,
+        out float agility, out float wisdom, out float willpower)
+    {
+        if (!baseCaptured) CaptureBase();
+        strength = captured.strength; vitality = captured.vitality; endurance = captured.endurance;
+        agility = captured.agility; wisdom = captured.wisdom; willpower = captured.willpower;
+    }
+
     void OnValidate()
     {
         if (slots != null && slots.Length != slotCount)
