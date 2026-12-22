@@ -320,6 +320,9 @@ public class MetaProgression : MonoBehaviour
     /// <summary>Текущий ID героя (для заголовка меню и логов).</summary>
     public string GetCurrentHeroId() { return heroId; }
 
+    /// <summary>Мет-уровень игрока (для главного меню, ОБНОВЛЕНИЕ 92).</summary>
+    public int GetMetaPlayerLevel() { return data != null ? data.playerLevel : 0; }
+
     /// <summary>Мета-атрибуты текущего героя в порядке AttrNames (для меню атрибутов). null — героя нет.</summary>
     public int[] GetCurrentHeroMetaAttributes()
     {

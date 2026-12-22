@@ -50,6 +50,7 @@ public class AttributeMenuUI : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
+if (SceneKind.IsMenuScene) return; // в сцене меню игровые UI не создаём (ОБНОВЛЕНИЕ 92)
         if (Instance != null) return;
         var go = new GameObject("AttributeMenuUI (авто)");
         go.AddComponent<AttributeMenuUI>();

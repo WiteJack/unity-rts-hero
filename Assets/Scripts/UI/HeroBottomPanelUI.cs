@@ -152,6 +152,7 @@ public class HeroBottomPanelUI : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void EnsureExists()
     {
+if (SceneKind.IsMenuScene) return; // в сцене меню игровые UI не создаём (ОБНОВЛЕНИЕ 92)
         if (Object.FindFirstObjectByType<HeroBottomPanelUI>() != null) return;
         var go = new GameObject("HeroBottomPanelUI (авто)");
         go.AddComponent<HeroBottomPanelUI>();

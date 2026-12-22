@@ -60,6 +60,7 @@ public class CameraHealthBars : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void EnsureExists()
     {
+if (SceneKind.IsMenuScene) return; // в сцене меню игровые UI не создаём (ОБНОВЛЕНИЕ 92)
         if (Object.FindFirstObjectByType<CameraHealthBars>() != null) return;
         var go = new GameObject("CameraHealthBars (авто)");
         go.AddComponent<CameraHealthBars>();
