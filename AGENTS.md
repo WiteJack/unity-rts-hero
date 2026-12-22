@@ -801,7 +801,7 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 - Уроки: точный стиль «обводки скиллов» в HeroBottomPanelUI не найден (grep Outline/selected пуст) — использованы 4 полосы-обводки (приём MakeFrame); в Unity 6 список сцен живёт в Build Profiles → Scene List.
 - Хотфикс CS0117 (коммит `cadcbfb`): `SceneManager.GetScenePathByBuildIndex` НЕ СУЩЕСТВУЕТ (у владельца упала компиляция) — имена сцен в редакторе берём из `UnityEditor.EditorBuildSettings.scenes` (только enabled, счётчик включённых = build index); в собранной игре — `UnityEngine.SceneManagement.SceneUtility.GetScenePathByBuildIndex` через reflection, иначе заглушка «Карта N». Метод переименован в `GetBuildSceneName(int ordinal)`. УРОК: API существование проверять — компиляции в сандбоксе нет.
 - Владелец добавил сцену меню `Scenes/menu/MainMenu` в Build Settings (билд не собирал) — исключится из карт по имени (содержит "menu").
-- Raw: `.../Assets/Scripts/UI/MainMenuUI.cs?v=5`. Статус: ждёт теста владельца.
+- Raw: `.../Assets/Scripts/UI/MainMenuUI.cs?v=5`. Статус: ПОДТВЕРЖДЕНО владельцем — «Заработало» (карточка prolog из Build Settings, выделение карты и персонажа работают; CS0117 решился после повторной закачки файла — у владельца снова был кэш/старый файл, вылечено PowerShell Invoke-WebRequest с ?v=5). Владелец добавил сцену меню в Build Settings; сам билд пока не собирал.
 
 ## Дальше по плану
 
