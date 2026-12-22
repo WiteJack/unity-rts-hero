@@ -718,6 +718,20 @@ Unity 3D-игра в жанре RTS / tower-defense с героем (рабоч�
 - Хотфикс CS0104: `using System;` (Action) делал `Object` двусмысленным → `UnityEngine.Object.FindFirstObjectByType` (коммит `b0c5965`). Урок: в новых UI-скриптах с `using System;` не использовать голое `Object.`.
 - Не трогали: BattleAI, HeroExperience, HeroLevelAttributeRoller, HeroStats.
 
+## Обновление 90 — мета-прокачка (ЖДЁТ ТЕСТА ВЛАДЕЛЬЦА)
+
+Владелец подтвердил Об.89 («Да работает, давай дальше»). Реализована мета по утверждённому спеку (формулы ЧАТА приоритетнее дока). Коммит `bc8aedc`.
+
+- **`Assets/Scripts/Progression/MetaProgression.cs`** (новый, LF, самобутстрап «MetaProgression (авто)», DontDestroyOnLoad, логи `[МЕТА]`): мет-персонаж (ID = имя героя-префаба без «(Clone)») — очки за катку = Σ ceil(ур/10) × множитель карты (дробь копится, итог floor); стоимость мет-уровня = ур×10 ((L+1)×10 от текущего), каждый мет-уровень = +1 `unspentAttributePoints`. Мет-игрок: 1 уровень героя = 1 очко (множитель карты НЕ применяется), стоимость = ур×10, кап 1000 (`playerLevelCap`). Начисление по static `MatchTimer.MatchEnded`; снимок уровня героя на старте катки (поллинг 0.5 с, `Time.unscaledDeltaTime` — работает при timeScale=0). Сохранение: JSON `Application.persistentDataPath/meta_progression.json` (JsonUtility: playerXP/playerLevel/List<CharacterMeta>{id,xp,level,unspentAttributePoints,str,vit,end,agi,wis,will}); перезагрузка данных при sceneLoaded + сброс привязки к герою. При победе: Save → заполнение баров EndOfRunScreen.SetProgressionBars (доля = xp / (L+1)×10, текст «N / M») → при unspentAttributePoints>0 открыть AttributeMenuUI.
+- **`Assets/Scripts/Progression/MapMetaRewardMultiplier.cs`** (новый, LF): MonoBehaviour, `rewardMultiplier=1`, статический `GetMultiplier()` (FindFirstObjectByType без кэша, <=0 или нет компонента → 1). Вешается владельцем ВРУЧНУЮ на корень карты; Пролог = 1.
+- **`Assets/Scripts/UI/AttributeMenuUI.cs`** (новый, LF, самобутстрап, логи `[АТРИБУТЫ]`): меню ручного выбора атрибута по макету progachka.png (НЕ рандом; заглушка ApplyMetaLevels в HeroLevelAttributeRoller УСТАРЕЛА, не используется). Canvas sortingOrder 1200 (над end-экраном 1000), скрыт до ShowMenuForCurrentHero. Светлый фон #EFEFE9 (raycastTarget=true), заголовок «Выберите повышение атрибута, количество очков (N)» (#2A2E3D, 44 Bold), 6 строк в 2 колонки: левая Сила/Живучесть/Выносливость (индексы 0/1/2), правая Ловкость/Мудрость/Сила воли (3/4/5) — порядок AttrNames роллера; в строке имя + число (живые значения HeroStats, округлённые) + чёрная кнопка «+» (80×80, #2A2E3D, текст #EFEFE9). Клик → MetaProgression.SpendAttributePoint(i) → Save + перекидка на героя → Refresh; очков 0 → Hide() (end-экран снова виден). Кнопок закрытия нет (как на макете).
+- **`Assets/Scripts/Equipment/EquipmentSystem.cs`** (патч, LF, python assert count==1): добавлены приватные `metaStrength...metaWillpower` (после полей extra*), публичный `SetMetaBonuses(6 значений)` (после SetExtraBonuses), в AddDelta в 6 строк добавлено `+ meta*`. Канал НЕ пересекается со снаряжением/навыками/роллами/уникальными предметами. SetExtraBonuses роллов НЕ тронут.
+- **`Assets/Scripts/UI/EndOfRunScreen.cs`** (патч, LF): `SetProgressionBars(charFrac, charText, playerFrac, playerText)`; в CreateProgressBar добавлен текст значения на треке («N / M», 18 Bold, #2A2E3D) — ДОПОЛНЕНИЕ СВЕРХ макета endKatka.png, помечено в комментарии как убираемое.
+- **НЕ трогали**: HeroStats.cs (мета — отдельный канал), HeroLevelAttributeRoller.cs, BattleAI.cs, HeroMovement/CombatRangeStopper/NeutralFactionTag/EnemyMarchToBase, MatchTimer.cs.
+- Запасной путь применения атрибутов (если у героя нет EquipmentSystem): прямые поля HeroStats + CalculateStats + AndronSkills.NotifyMaxHPChanged, bookkeeping prevDirectApply (дельта от прошлого применения).
+- Жетоны героев (1 мет-уровень = 1 жетон) — ПОЗЖЕ, в коде помечено комментарием.
+- Статус: ждёт теста владельца (тест: Match Duration = 10, поднять герою пару уровней → бары с «N / M», меню атрибутов, кнопка «+» тратит и сразу применяет; сейв — meta_progression.json в persistentDataPath).
+
 
 ## Дальше по плану
 
